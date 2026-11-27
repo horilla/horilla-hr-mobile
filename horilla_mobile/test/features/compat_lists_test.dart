@@ -21,6 +21,7 @@ import 'package:horilla_mobile/features/employee/data/employee_api.dart';
 import 'package:horilla_mobile/features/leave/data/leave_api.dart';
 import 'package:horilla_mobile/features/notifications/data/notifications_api.dart';
 import 'package:horilla_mobile/features/requests/data/requests_api.dart';
+import 'package:horilla_mobile/features/team/data/compat_team_api.dart';
 
 const _host = 'https://hr.example.com';
 const _me = 7;
@@ -280,6 +281,80 @@ void main() {
       );
       expect(
         LeaveApi(_dio(server)).fetchOverview(),
+        throwsA(isA<ApiUnauthenticated>()),
+      );
+    });
+  });
+
+  group('team', () {
+    // 1.6.1 answers employee-work-information/ without an id with a 500:
+    // the view requires pk. The fake does the same.
+    const workInfoList = '/api/employee/employee-work-information/';
+    Map<String, List<Map<String, dynamic>>> today(
+      List<Map<String, dynamic>> directory,
+    ) => {
+      '/api/employee/list/employees/': directory,
+      '/api/attendance/attendance/': [],
+      '/api/leave/request/': [],
+    };
+    Map<String, dynamic> person(int id, {String? workInfo}) => {
+      'id': id,
+      'employee_first_name': 'Person',
+      'employee_last_name': '$id',
+      'job_position_name': 'Dev',
+      'employee_work_info_id': ?workInfo,
+    };
+
+    test('a manager\'s directory is already their reports', () async {
+      final server = _V1(
+        lists: today([person(63), person(64)]),
+        fixed: {workInfoList: (500, '<h1>Server Error (500)</h1>')},
+      );
+      final team = await CompatTeamApi(_dio(server)).fetchToday(selfId: _me);
+      expect(team.members.map((m) => m.id), unorderedEquals([63, 64]));
+      expect(
+        server.seen.where((u) => u.path.contains('work-information')),
+        isEmpty,
+      );
+    });
+
+    test('someone who sees everyone gets only their own reports', () async {
+      // The list includes the person themselves: the whole company.
+      final server = _V1(
+        lists: today([
+          person(_me, workInfo: '1'),
+          person(20, workInfo: '20'),
+          person(21, workInfo: '21'),
+          person(22, workInfo: '22'),
+          person(23), // no work information
+        ]),
+        fixed: {
+          workInfoList: (500, '<h1>Server Error (500)</h1>'),
+          '${workInfoList}20/': (200, {'reporting_manager_id': _me}),
+          '${workInfoList}21/': (200, {'reporting_manager_id': 99}),
+          // One unreadable record drops that person, not the screen.
+          '${workInfoList}22/': (404, {'detail': 'Not found.'}),
+        },
+      );
+      final team = await CompatTeamApi(_dio(server)).fetchToday(selfId: _me);
+      expect(team.members.map((m) => m.id), [20]);
+    });
+
+    test('an expired session during the lookups still ends it', () {
+      final server = _V1(
+        lists: today([person(_me, workInfo: '1'), person(20, workInfo: '20')]),
+        fixed: {
+          '${workInfoList}20/': (
+            403,
+            {
+              'detail': 'Given token not valid for any token type',
+              'code': 'token_not_valid',
+            },
+          ),
+        },
+      );
+      expect(
+        CompatTeamApi(_dio(server)).fetchToday(selfId: _me),
         throwsA(isA<ApiUnauthenticated>()),
       );
     });

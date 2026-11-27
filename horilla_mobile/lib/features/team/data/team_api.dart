@@ -4,7 +4,8 @@
 /// * Who reports to me: work-information rows, filtered here by
 ///   `reporting_manager_id`. The server scopes the list (everything for an
 ///   admin, self and reports for a manager), so an admin sees their own
-///   direct reports -- not the whole company -- once filtered.
+///   direct reports -- not the whole company -- once filtered. Horilla 1
+///   has no such list; see [CompatTeamApi].
 /// * Their names: the directory list, since work-information carries none.
 /// * Who is in: today's attendance rows.
 /// * Who is off, and when: approved leave overlapping this week
@@ -15,11 +16,14 @@
 library;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/server_mode.dart';
 import '../../../core/auth/session.dart';
+import 'compat_team_api.dart';
 import 'team_models.dart';
 
 class TeamApi {
@@ -33,17 +37,7 @@ class TeamApi {
   Future<TeamToday> fetchToday({required int selfId, DateTime? now}) async {
     final today = now ?? DateTime.now();
 
-    final reports = <int, String?>{};
-    for (final row in await _rows('/employee/employee-work-information/')) {
-      if (row is! Map<String, dynamic>) continue;
-      final id = row['employee_id'];
-      if (row['reporting_manager_id'] == selfId && id is int && id != selfId) {
-        final position = row['job_position_name'];
-        reports[id] = position is String && position.isNotEmpty
-            ? position
-            : null;
-      }
-    }
+    final reports = await directReports(selfId);
     if (reports.isEmpty) return TeamToday.empty;
 
     final day = DateFormat('yyyy-MM-dd').format(today);
@@ -102,6 +96,26 @@ class TeamApi {
       leaves: leaves,
       today: today,
     );
+  }
+
+  /// The people who report to [selfId], each with their job position.
+  @protected
+  Future<Map<int, String?>> directReports(int selfId) async {
+    final reports = <int, String?>{};
+    for (final row in await _rows('/employee/employee-work-information/')) {
+      if (row is! Map<String, dynamic>) continue;
+      final id = row['employee_id'];
+      if (row['reporting_manager_id'] == selfId && id is int && id != selfId) {
+        reports[id] = positionOf(row);
+      }
+    }
+    return reports;
+  }
+
+  /// A row's job position, or null when it has none.
+  static String? positionOf(Map<String, dynamic> row) {
+    final position = row['job_position_name'];
+    return position is String && position.isNotEmpty ? position : null;
   }
 
   /// Names for [ids], from the directory. Stops paging once all are found.
@@ -163,9 +177,13 @@ class TeamApi {
   ].whereType<String>().where((s) => s.isNotEmpty).join(' ');
 }
 
-final teamApiProvider = Provider<TeamApi>(
-  (ref) => TeamApi(ref.watch(apiClientProvider).dio),
-);
+final teamApiProvider = Provider<TeamApi>((ref) {
+  final dio = ref.watch(apiClientProvider).dio;
+  // Horilla 1 has no work-information list; reports are found another way.
+  return ref.watch(sessionProvider)?.mode == ServerMode.compat
+      ? CompatTeamApi(dio)
+      : TeamApi(dio);
+});
 
 final teamTodayProvider = FutureProvider<TeamToday>((ref) async {
   final session = ref.watch(sessionProvider);
