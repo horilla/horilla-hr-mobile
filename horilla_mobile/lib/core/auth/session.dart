@@ -9,6 +9,7 @@ import '../../features/auth/data/auth_models.dart';
 import '../api/api_client.dart';
 import '../api/api_failure.dart';
 import '../api/host.dart';
+import '../api/server_mode.dart';
 import 'last_host_store.dart';
 import 'profile_store.dart';
 import 'reset_user_data.dart';
@@ -120,7 +121,7 @@ class SessionController extends Notifier<Session?> {
     // Remembered beyond sign-out, so the sign-in screen opens on this server.
     await ref.read(lastHostStoreProvider).write(host);
 
-    ref.read(apiClientProvider).useHost(host);
+    ref.read(apiClientProvider).useServer(host, ServerMode.full);
     // Nothing the previous person fetched may be shown to this one. No screen
     // is listening yet, so the data is fetched again when Home opens.
     resetUserData(ref);
@@ -143,7 +144,7 @@ class SessionController extends Notifier<Session?> {
       return;
     }
 
-    ref.read(apiClientProvider).useHost(stored.host);
+    ref.read(apiClientProvider).useServer(stored.host, stored.mode);
 
     final profile = await ref.read(profileStoreProvider).read();
     if (profile == null) {

@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_failure.dart';
 import '../../../core/api/auth_interceptor.dart';
+import '../../../core/api/server_mode.dart';
 import 'auth_models.dart';
 
 /// This app targets Horilla **v2** and does not support v1.
@@ -125,7 +126,7 @@ class AuthApi {
   }) async {
     try {
       final response = await _client.dio.post<dynamic>(
-        '$host$kApiPrefix/auth/login/',
+        '$host${ServerMode.full.prefix}/auth/login/',
         data: {'username': username, 'password': password},
         options: Options(extra: {AuthInterceptor.skipAuthKey: true}),
       );

@@ -6,6 +6,7 @@ library;
 import 'package:dio/dio.dart';
 
 import 'api_failure.dart';
+import 'auth_interceptor.dart';
 
 class ErrorInterceptor extends Interceptor {
   @override
@@ -52,6 +53,9 @@ class ErrorInterceptor extends Interceptor {
       case 401:
         return const ApiUnauthenticated();
       case 403:
+        // An expired token on Horilla 1.5+ arrives as 403; see
+        // isSessionRejected. It is a sign-in problem, not a permission one.
+        if (isSessionRejected(response)) return const ApiUnauthenticated();
         // The tenant-scoped auth class refuses accounts with no company. The
         // user cannot fix that themselves, so it must not look like a
         // password problem.

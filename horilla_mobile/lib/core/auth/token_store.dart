@@ -13,22 +13,32 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// A session: the tokens, and the host they are valid for.
+import '../api/server_mode.dart';
+
+/// A session: the tokens, the host they are valid for, and which API that
+/// host speaks. The mode lives here rather than in the profile for the same
+/// reason the host does: a token must only ever go back to the server -- and
+/// the API prefix -- that issued it.
 class StoredSession {
   const StoredSession({
     required this.host,
     required this.accessToken,
     required this.refreshToken,
+    this.mode = ServerMode.full,
   });
 
   final String host;
   final String accessToken;
+
+  /// Empty in compat mode: those servers issue no refresh token.
   final String refreshToken;
+  final ServerMode mode;
 
   Map<String, dynamic> toJson() => {
     'host': host,
     'access': accessToken,
     'refresh': refreshToken,
+    'mode': mode.name,
   };
 
   static StoredSession? fromJson(Map<String, dynamic> json) {
@@ -41,6 +51,7 @@ class StoredSession {
       host: host,
       accessToken: access,
       refreshToken: refresh,
+      mode: ServerMode.fromWire(json['mode']),
     );
   }
 
@@ -49,6 +60,7 @@ class StoredSession {
         host: host,
         accessToken: accessToken ?? this.accessToken,
         refreshToken: refreshToken ?? this.refreshToken,
+        mode: mode,
       );
 }
 
