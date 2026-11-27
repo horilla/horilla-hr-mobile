@@ -21,6 +21,7 @@ import 'package:horilla_mobile/core/api/api_failure.dart';
 import 'package:horilla_mobile/core/api/server_mode.dart';
 import 'package:horilla_mobile/core/auth/session.dart';
 import 'package:horilla_mobile/core/auth/token_store.dart';
+import 'package:horilla_mobile/features/auth/data/auth_models.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -43,6 +44,9 @@ class _FakeServer implements HttpClientAdapter {
     this.loginStatus = 200,
     Map<String, dynamic>? loginBody,
     this.myAttendanceStatus = 200,
+    this.hasReports = false,
+    this.perms = const {},
+    this.checksFail = false,
   }) : loginBody = loginBody ?? _v1Login;
 
   final Map<String, dynamic> health;
@@ -50,7 +54,15 @@ class _FakeServer implements HttpClientAdapter {
   final Map<String, dynamic> loginBody;
   final int myAttendanceStatus;
 
+  /// The signed-in user, as v1's check endpoints see them.
+  final bool hasReports;
+  final Set<String> perms;
+
+  /// Every permission check answers 500, as a broken install might.
+  final bool checksFail;
+
   final List<String> hits = [];
+  final Set<String?> checkAuth = {};
   String? myAttendanceAuth;
 
   @override
@@ -66,6 +78,21 @@ class _FakeServer implements HttpClientAdapter {
     hits.add(path);
     if (path == '/health/') return _json(200, health);
     if (path.endsWith('/auth/login/')) return _json(loginStatus, loginBody);
+    // v1's equivalents of the capabilities manifest. 1.6.1:
+    // ReportingManagerCheck answers 200/404, CheckUserLevel 200/400.
+    if (path == '/api/employee/manager-check/') {
+      checkAuth.add(options.headers['Authorization'] as String?);
+      if (checksFail) return _json(500, {'detail': 'boom'});
+      return _json(hasReports ? 200 : 404, {});
+    }
+    if (path == '/api/base/check-user-level') {
+      checkAuth.add(options.headers['Authorization'] as String?);
+      if (checksFail) return _json(500, {'detail': 'boom'});
+      final perm = options.uri.queryParameters['perm'];
+      return perms.contains(perm)
+          ? _json(200, {})
+          : _json(400, {'error': 'No permission'});
+    }
     if (path == '/api/attendance/my-attendance/') {
       myAttendanceAuth = options.headers['Authorization'] as String?;
       return _json(myAttendanceStatus, {'count': 0, 'results': []});
@@ -235,6 +262,77 @@ void main() {
     );
   });
 
+  group('capabilities on a compat server', () {
+    Future<Capabilities> capsFor(_FakeServer server) async {
+      final (:container, client: _) = build(server);
+      await signIn(container);
+      return container.read(sessionProvider)!.capabilities;
+    }
+
+    test('an ordinary employee', () async {
+      final caps = await capsFor(_FakeServer(health: _v1Health));
+      expect(caps.role, 'employee');
+      expect(caps.isManager, isFalse);
+      expect(caps.permissions.values, everyElement(isFalse));
+    });
+
+    test('someone with direct reports is a manager who sees a team', () async {
+      final caps = await capsFor(
+        _FakeServer(
+          health: _v1Health,
+          hasReports: true,
+          perms: {'leave.change_leaverequest'},
+        ),
+      );
+      expect(caps.role, 'manager');
+      expect(caps.isManager, isTrue);
+      expect(caps.can('view_team'), isTrue);
+      expect(caps.can('approve_leave'), isTrue);
+      expect(caps.can('approve_attendance'), isFalse);
+    });
+
+    test('change_employee makes an HR executive, as full mode does', () async {
+      // Outranks manager: one band per user, most privileged first.
+      final caps = await capsFor(
+        _FakeServer(
+          health: _v1Health,
+          hasReports: true,
+          perms: {'employee.change_employee', 'payroll.view_payslip'},
+        ),
+      );
+      expect(caps.role, 'hrexec');
+      expect(caps.can('edit_employee'), isTrue);
+      expect(caps.can('view_payslip'), isTrue);
+    });
+
+    test('profile editing stays off: the admin switch is unreadable', () async {
+      final caps = await capsFor(
+        _FakeServer(health: _v1Health, perms: {'employee.change_employee'}),
+      );
+      expect(caps.can('edit_own_profile'), isFalse);
+    });
+
+    test(
+      'failing checks mean "not allowed", and sign-in still works',
+      () async {
+        final server = _FakeServer(
+          health: _v1Health,
+          hasReports: true,
+          checksFail: true,
+        );
+        final caps = await capsFor(server);
+        expect(caps.role, 'employee');
+        expect(tokens.session, isNotNull);
+      },
+    );
+
+    test('the checks carry the new token', () async {
+      final server = _FakeServer(health: _v1Health);
+      await capsFor(server);
+      expect(server.checkAuth, {'Bearer v1-access'});
+    });
+  });
+
   group('Horilla 2.1.8 and later', () {
     test('signs in in full mode, under /api/v1/, as before', () async {
       final server = _FakeServer(health: _v2Health, loginBody: _v2Login);
@@ -246,8 +344,14 @@ void main() {
       expect(tokens.session?.mode, ServerMode.full);
       expect(tokens.session?.refreshToken, 'v2-refresh');
       expect(client.dio.options.baseUrl, '$_host/api/v1');
-      // The compat-only version check is not made against full servers.
+      // The compat-only version check and capability probes are not made
+      // against full servers: their login carries the manifest.
       expect(server.hits, isNot(contains('/api/attendance/my-attendance/')));
+      expect(server.checkAuth, isEmpty);
+      expect(
+        container.read(sessionProvider)?.capabilities.can('view_payslip'),
+        isTrue,
+      );
     });
 
     test('a full server whose login lacks the mobile API is refused', () {

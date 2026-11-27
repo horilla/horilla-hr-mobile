@@ -90,6 +90,87 @@ class AuthApi {
     }
   }
 
+  /// Builds [Capabilities] for a compat-mode server, which has no manifest.
+  ///
+  /// Mirrors the server-side rules full mode uses (horilla_api's
+  /// capabilities.py), so one person gets the same role and permissions
+  /// whichever kind of server they sign in to:
+  ///
+  /// * `hrexec` -- superuser or `employee.change_employee`. `check-user-level`
+  ///   calls `has_perm`, which is true for a superuser, so one probe covers
+  ///   both halves.
+  /// * `manager` -- has direct reports: `employee/manager-check/` is v1's
+  ///   form of `is_reportingmanager`.
+  /// * permissions -- the same permission strings, asked one at a time.
+  ///
+  /// Every probe that does not answer 200 reads as "not allowed", including
+  /// one missing from an older release. Hiding a screen costs less than
+  /// showing one whose every action fails.
+  Future<Capabilities> compatCapabilities(
+    String host,
+    String accessToken,
+  ) async {
+    final base = '$host${ServerMode.compat.prefix}';
+    Future<bool> allowed(String path, [Map<String, dynamic>? query]) async {
+      try {
+        final response = await _client.dio.get<dynamic>(
+          '$base$path',
+          queryParameters: query,
+          options: Options(
+            extra: {AuthInterceptor.skipAuthKey: true},
+            headers: {'Authorization': 'Bearer $accessToken'},
+            validateStatus: (_) => true,
+          ),
+        );
+        return response.statusCode == 200;
+      } on DioException {
+        return false;
+      }
+    }
+
+    Future<bool> has(String perm) =>
+        allowed('/base/check-user-level', {'perm': perm});
+
+    final checks = await Future.wait([
+      allowed('/employee/manager-check/'),
+      has('employee.change_employee'),
+      has('leave.change_leaverequest'),
+      has('attendance.change_attendance'),
+      has('base.change_shiftrequest'),
+      has('payroll.view_payslip'),
+    ]);
+    final [
+      isManager,
+      editEmployee,
+      approveLeave,
+      approveAttendance,
+      approveShift,
+      viewPayslip,
+    ] = checks;
+
+    return Capabilities(
+      role: editEmployee
+          ? 'hrexec'
+          : isManager
+          ? 'manager'
+          : 'employee',
+      permissions: {
+        'approve_leave': approveLeave,
+        'approve_attendance': approveAttendance,
+        'approve_shift_request': approveShift,
+        'view_team': isManager,
+        'edit_employee': editEmployee,
+        'view_payslip': viewPayslip,
+        // These servers have the admin's "allow profile edit" switch but no
+        // API to read it, and their employee API does not enforce it. Off,
+        // as in full mode's default, so the app cannot quietly bypass a lock
+        // the web respects.
+        'edit_own_profile': false,
+      },
+      features: const {},
+    );
+  }
+
   Future<Object?> _get(String host, String path) async {
     try {
       final response = await _client.dio.get<dynamic>(

@@ -91,6 +91,7 @@ class SessionController extends Notifier<Session?> {
 
     // Each mode has its own bar, checked before anything is stored, so a
     // rejection leaves no half-session behind.
+    var capabilities = result.capabilities;
     switch (mode) {
       case ServerMode.full:
         // The server claimed the mobile API on /health/; a login that does
@@ -103,6 +104,8 @@ class SessionController extends Notifier<Session?> {
         }
       case ServerMode.compat:
         await api.checkCompatMinimum(host, result.accessToken);
+        // No manifest on these servers: work it out from their checks.
+        capabilities = await api.compatCapabilities(host, result.accessToken);
     }
 
     await ref
@@ -118,7 +121,7 @@ class SessionController extends Notifier<Session?> {
 
     final profile = StoredProfile(
       user: result.user,
-      capabilities: result.capabilities,
+      capabilities: capabilities,
       isCleartext: normalised.isCleartext,
       geoFencingEnabled: result.geoFencingEnabled,
       faceDetectionEnabled: result.faceDetectionEnabled,
