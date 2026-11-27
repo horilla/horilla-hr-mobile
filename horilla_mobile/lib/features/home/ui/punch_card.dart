@@ -167,9 +167,9 @@ class PunchCard extends StatelessWidget {
                   Expanded(
                     child: _HeroTile(
                       label: 'Break',
-                      value: formatShort(
-                        TodayTotals.secondsOf(today.breakTime) ?? 0,
-                      ),
+                      value: today.breakSeconds == null
+                          ? '—'
+                          : formatShort(today.breakSeconds!),
                     ),
                   ),
                   const SizedBox(width: AppSpace.x8),

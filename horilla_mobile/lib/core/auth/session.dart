@@ -25,6 +25,7 @@ class Session {
     required this.isCleartext,
     required this.geoFencingEnabled,
     required this.faceDetectionEnabled,
+    this.mode = ServerMode.full,
   });
 
   final String host;
@@ -36,6 +37,10 @@ class Session {
 
   final bool geoFencingEnabled;
   final bool faceDetectionEnabled;
+
+  /// Which API the server speaks. Read by the few data-layer classes whose
+  /// behaviour differs; screens never branch on it.
+  final ServerMode mode;
 }
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
@@ -135,7 +140,7 @@ class SessionController extends Notifier<Session?> {
     // Nothing the previous person fetched may be shown to this one. No screen
     // is listening yet, so the data is fetched again when Home opens.
     resetUserData(ref);
-    state = _sessionFrom(host, profile);
+    state = _sessionFrom(host, profile, mode);
   }
 
   /// Restores a session from storage at launch.
@@ -167,21 +172,24 @@ class SessionController extends Notifier<Session?> {
         isCleartext: stored.host.startsWith('http://'),
         geoFencingEnabled: false,
         faceDetectionEnabled: false,
+        mode: stored.mode,
       );
       return;
     }
 
-    state = _sessionFrom(stored.host, profile);
+    state = _sessionFrom(stored.host, profile, stored.mode);
   }
 
-  Session _sessionFrom(String host, StoredProfile profile) => Session(
-    host: host,
-    user: profile.user,
-    capabilities: profile.capabilities,
-    isCleartext: profile.isCleartext,
-    geoFencingEnabled: profile.geoFencingEnabled,
-    faceDetectionEnabled: profile.faceDetectionEnabled,
-  );
+  Session _sessionFrom(String host, StoredProfile profile, ServerMode mode) =>
+      Session(
+        host: host,
+        user: profile.user,
+        capabilities: profile.capabilities,
+        isCleartext: profile.isCleartext,
+        geoFencingEnabled: profile.geoFencingEnabled,
+        faceDetectionEnabled: profile.faceDetectionEnabled,
+        mode: mode,
+      );
 
   Future<void> signOut() async {
     await ref.read(tokenStoreProvider).clear();

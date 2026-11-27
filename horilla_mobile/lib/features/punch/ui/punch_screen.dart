@@ -186,9 +186,9 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
                         ('Worked so far', formatHm(worked)),
                       (
                         'Break',
-                        formatShort(
-                          TodayTotals.secondsOf(widget.today.breakTime) ?? 0,
-                        ),
+                        widget.today.breakSeconds == null
+                            ? '—'
+                            : formatShort(widget.today.breakSeconds!),
                       ),
                       ('Location check', _fenceLabel(preparation)),
                       if (_publicAddress(preparation) != null)

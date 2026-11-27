@@ -28,6 +28,7 @@ HomeData sample({
   List<ColleagueOnLeave> onLeave = const [],
   AnnouncementSummary? announcement,
   bool geofence = true,
+  String breakTime = '00:30:00',
 }) {
   return HomeData(
     user: const SignedInUser(id: 1, fullName: 'Nisha Prakash'),
@@ -38,9 +39,9 @@ HomeData sample({
     ),
     punch: PunchState(isClockedIn: clockedIn, clockInTime: '09:04'),
     geofence: GeofenceState(enabled: geofence),
-    today: const TodayTotals(
+    today: TodayTotals(
       worked: '03:12:40',
-      breakTime: '00:30:00',
+      breakTime: breakTime,
       overtime: '00:45:00',
     ),
     onLeaveToday: onLeave,
@@ -122,6 +123,19 @@ void main() {
     expect(find.text('30m'), findsOneWidget);
     // No shift length from the server, so the ring says so.
     expect(find.textContaining('of 8h'), findsOneWidget);
+  });
+
+  testWidgets('an unknown break says so instead of showing zero', (
+    tester,
+  ) async {
+    // Compat-mode servers (Horilla 1) report no break total.
+    await pumpHome(tester, load: () async => sample(breakTime: ''));
+    expect(find.text('—'), findsOneWidget);
+  });
+
+  testWidgets('a known break is shown as a duration', (tester) async {
+    await pumpHome(tester, load: () async => sample());
+    expect(find.text('—'), findsNothing);
   });
 
   testWidgets('clocked in offers Check out', (tester) async {
