@@ -6,19 +6,16 @@ import '../../../core/api/auth_interceptor.dart';
 import '../../../core/api/server_mode.dart';
 import 'auth_models.dart';
 
-/// This app targets Horilla **v2** and does not support v1.
+/// Which Horilla servers the app talks to, and how it tells them apart.
 ///
-/// The boundary is not a preference, it is structural. v1 (1.3 - 1.6.1)
-/// mounts its API at `/api/` only and ships an auth module with nothing but
-/// `login/` -- no refresh, so a session would die after an hour with no way
-/// to renew it, and no capabilities, so the role-adaptive navigation this
-/// design is built around has nothing to read. Supporting it would mean a
-/// second app, not a compatibility shim.
+/// Two modes (see [ServerMode]). Horilla 2.1.8 and later carry the mobile API
+/// -- refresh tokens, a capabilities manifest, /mobile/home/ -- and run in
+/// full mode. Everything older that still speaks the REST API runs in compat
+/// mode: Horilla 1.4 to 1.6.1, and 2.0.0 to 2.1.7, which lack the same three
+/// things. The app does not need to know which of those it has reached; it
+/// only needs to know which mode to use.
 ///
-/// v1 installs upgrade via the v1-to-v2 migration tool; that is the path,
-/// and the error this throws says so rather than leaving someone guessing.
-///
-/// Lowest `/health/` API contract the app can talk to.
+/// Lowest `/health/` API contract the app can talk to in full mode.
 ///
 /// `/health/` deliberately does not report the release string. It is
 /// unauthenticated, and published advisories name exact patched versions, so
@@ -28,76 +25,68 @@ import 'auth_models.dart';
 /// patch level. The exact version arrives after sign-in, in capabilities.
 const int kMinimumApiContract = 1;
 
-/// Route that exists on v2 and not on v1, used to tell them apart when the
-/// server is too old to report its own version.
-///
-/// This is a route-existence check, not feature detection: a registered route
-/// answering the wrong method returns 405, an unregistered one returns 404.
-/// That distinction is reliable in a way that probing for a *feature* is not.
-const String _versionedApiProbePath = '/api/v1/auth/login/';
-
 class AuthApi {
   AuthApi(this._client);
 
   final ApiClient _client;
 
-  /// Confirms a host is a Horilla v2 server *before* any credentials are sent.
+  /// Confirms a host is a Horilla server, and decides which mode it needs,
+  /// *before* any credentials are sent.
   ///
   /// The reason this runs first: without it a typo'd hostname comes back as
   /// "invalid credentials", which sends people off checking a password when
   /// the address is what is wrong.
   ///
-  /// Three outcomes are told apart, because the thing to do next differs:
-  /// not a Horilla server at all, a Horilla v1 that needs migrating, and a
-  /// v2 too old to carry the mobile API.
-  Future<ServerInfo> probe(String host) async {
+  /// Every Horilla release from 1.3 on answers `/health/` with
+  /// `{"status": "ok"}`; 2.1.8 and later add `product` and `api`. So the pair
+  /// is what separates full mode from compat, and no second probe is needed:
+  /// Horilla 1 and early Horilla 2 are handled the same way.
+  Future<ServerMode> probe(String host) async {
     final body = await _get(host, '/health/');
 
-    // Every Horilla release answers /health/ with this. Its absence means we
-    // are not talking to Horilla.
     if (body is! Map || body['status'] != 'ok') {
       throw const ApiIncompatibleServer();
     }
 
-    final contract = body['api'];
-    if (body['product'] == 'horilla' && contract is int) {
-      if (contract < kMinimumApiContract) {
-        throw ApiIncompatibleServer(
-          'This server speaks Horilla API contract $contract. The app needs '
-          'contract $kMinimumApiContract or newer.',
-        );
-      }
-      return ServerInfo(apiContract: contract);
+    final info = body is Map<String, dynamic>
+        ? ServerInfo.fromJson(body)
+        : null;
+    if (info == null) return ServerMode.compat;
+    if (info.apiContract < kMinimumApiContract) {
+      throw ApiIncompatibleServer(
+        'This server speaks Horilla API contract ${info.apiContract}. The app '
+        'needs contract $kMinimumApiContract or newer.',
+      );
     }
-
-    // No product/api pair: the server predates the release that added them.
-    // Work out which side of the v1/v2 line it sits on, because "migrate to
-    // v2" and "update your v2" are very different jobs for whoever runs it.
-    final hasVersionedApi = await _hasVersionedApi(host);
-    throw ApiIncompatibleServer(
-      hasVersionedApi
-          ? 'This server runs an older Horilla 2. Update it to a release that '
-                'includes the mobile API.'
-          : 'This server runs Horilla 1, which the app does not support. '
-                'It needs migrating to Horilla 2.',
-    );
+    return ServerMode.full;
   }
 
-  /// True when `/api/v1/` is mounted, which is v2 and later.
-  Future<bool> _hasVersionedApi(String host) async {
+  /// Turns away compat-mode servers too old to run the app's screens.
+  ///
+  /// Horilla 1.3 is the one release that answers sign-in correctly but has no
+  /// personal attendance list (`attendance/my-attendance/` arrived in 1.4.0).
+  /// Checked with the new token, before anything is stored, so a rejection
+  /// leaves no half-session behind. Only a 404 rejects: any other failure
+  /// here is a reason to try the app, not to refuse it.
+  Future<void> checkCompatMinimum(String host, String accessToken) async {
+    final Response<dynamic> response;
     try {
-      final response = await _client.dio.get<dynamic>(
-        '$host$_versionedApiProbePath',
+      response = await _client.dio.get<dynamic>(
+        '$host${ServerMode.compat.prefix}/attendance/my-attendance/',
         options: Options(
           extra: {AuthInterceptor.skipAuthKey: true},
+          headers: {'Authorization': 'Bearer $accessToken'},
           validateStatus: (_) => true,
         ),
       );
-      // 404 means the route is not registered at all. Anything else -- 405 for
-      // the wrong method, 401, even 200 -- means it is.
-      return response.statusCode != 404;
     } on DioException {
-      return false;
+      return;
+    }
+    if (response.statusCode == 404) {
+      throw const ApiIncompatibleServer(
+        'This server runs a Horilla release older than 1.4. The app needs '
+        'Horilla 1.4 or newer.',
+      );
     }
   }
 
@@ -121,12 +110,13 @@ class AuthApi {
 
   Future<SignInResult> signIn({
     required String host,
+    required ServerMode mode,
     required String username,
     required String password,
   }) async {
     try {
       final response = await _client.dio.post<dynamic>(
-        '$host${ServerMode.full.prefix}/auth/login/',
+        '$host${mode.prefix}/auth/login/',
         data: {'username': username, 'password': password},
         options: Options(extra: {AuthInterceptor.skipAuthKey: true}),
       );
@@ -138,6 +128,24 @@ class AuthApi {
       if (result == null) throw const ApiIncompatibleServer();
       return result;
     } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      // No login route here: /health/ answered like Horilla, but this is not
+      // a Horilla API. Say so, rather than an unexplained "not found".
+      if (status == 404) throw const ApiIncompatibleServer();
+      // Horilla 1.6.0 shipped its login view without AllowAny, so a sign-in
+      // -- which by definition carries no token -- is refused with DRF's
+      // "credentials were not provided". 1.6.1 fixed it. Left alone this
+      // would read as a wrong password, which it is not.
+      final body = e.response?.data;
+      final detail = body is Map ? body['detail'] : null;
+      if (status == 403 &&
+          detail is String &&
+          detail.contains('credentials were not provided')) {
+        throw const ApiIncompatibleServer(
+          'This server runs Horilla 1.6.0, which has a sign-in bug. Update '
+          'it to 1.6.1 or newer to use the app.',
+        );
+      }
       final failure = e.error;
       throw failure is ApiFailure ? failure : const ApiUnknown();
     }

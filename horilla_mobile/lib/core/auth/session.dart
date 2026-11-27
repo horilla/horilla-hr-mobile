@@ -80,23 +80,29 @@ class SessionController extends Notifier<Session?> {
     final host = normalised.host;
 
     final api = ref.read(authApiProvider);
-    await api.probe(host);
+    final mode = await api.probe(host);
 
     final result = await api.signIn(
       host: host,
+      mode: mode,
       username: username,
       password: password,
     );
 
-    // The pre-flight catches a server that reports an old version, but one
-    // that reports no version at all still reaches here. Credentials were
-    // correct; the server simply cannot support the app. Nothing is stored,
-    // so this leaves no half-session behind.
-    if (!result.hasMobileApi) {
-      throw const ApiIncompatibleServer(
-        'Signed in, but this Horilla server is missing the mobile API. '
-        'It needs updating before the app can use it.',
-      );
+    // Each mode has its own bar, checked before anything is stored, so a
+    // rejection leaves no half-session behind.
+    switch (mode) {
+      case ServerMode.full:
+        // The server claimed the mobile API on /health/; a login that does
+        // not deliver it means something between the two is wrong.
+        if (!result.hasMobileApi) {
+          throw const ApiIncompatibleServer(
+            'Signed in, but this Horilla server is missing the mobile API. '
+            'It needs updating before the app can use it.',
+          );
+        }
+      case ServerMode.compat:
+        await api.checkCompatMinimum(host, result.accessToken);
     }
 
     await ref
@@ -106,6 +112,7 @@ class SessionController extends Notifier<Session?> {
             host: host,
             accessToken: result.accessToken,
             refreshToken: result.refreshToken,
+            mode: mode,
           ),
         );
 
@@ -121,7 +128,7 @@ class SessionController extends Notifier<Session?> {
     // Remembered beyond sign-out, so the sign-in screen opens on this server.
     await ref.read(lastHostStoreProvider).write(host);
 
-    ref.read(apiClientProvider).useServer(host, ServerMode.full);
+    ref.read(apiClientProvider).useServer(host, mode);
     // Nothing the previous person fetched may be shown to this one. No screen
     // is listening yet, so the data is fetched again when Home opens.
     resetUserData(ref);
