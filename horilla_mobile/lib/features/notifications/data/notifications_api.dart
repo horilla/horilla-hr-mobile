@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/paging.dart';
 import '../../../core/auth/session.dart';
 import '../../home/data/home_api.dart';
 import 'notification_models.dart';
@@ -11,39 +12,29 @@ class NotificationsApi {
 
   final Dio _dio;
 
+  /// The 50 most recent. Follows pages because Horilla 1 returns 20 rows
+  /// whatever page_size says; where page_size is honoured this is still one
+  /// request.
   Future<List<AppNotification>> fetchAll() async {
-    try {
-      // Note the doubled segment: the route really is
-      // /notifications/notifications/list/<type>.
-      final response = await _dio.get<dynamic>(
-        '/notifications/notifications/list/all',
-        queryParameters: {'page_size': 50},
-      );
-
-      final body = response.data;
-      final raw = switch (body) {
-        final Map<String, dynamic> map => map['results'],
-        final List list => list,
-        _ => null,
-      };
-      if (raw is! List) return const [];
-
-      return raw
-          .map(AppNotification.fromJson)
-          .whereType<AppNotification>()
-          .toList()
-        ..sort((a, b) {
-          final at = a.timestamp;
-          final bt = b.timestamp;
-          if (at == null && bt == null) return 0;
-          if (at == null) return 1;
-          if (bt == null) return -1;
-          return bt.compareTo(at);
-        });
-    } on DioException catch (e) {
-      final failure = e.error;
-      throw failure is ApiFailure ? failure : const ApiUnknown();
-    }
+    // Note the doubled segment: the route really is
+    // /notifications/notifications/list/<type>.
+    final rows = await fetchPages(
+      _dio,
+      '/notifications/notifications/list/all',
+      maxItems: 50,
+    );
+    return rows
+        .map(AppNotification.fromJson)
+        .whereType<AppNotification>()
+        .toList()
+      ..sort((a, b) {
+        final at = a.timestamp;
+        final bt = b.timestamp;
+        if (at == null && bt == null) return 0;
+        if (at == null) return 1;
+        if (bt == null) return -1;
+        return bt.compareTo(at);
+      });
   }
 
   Future<void> markRead(int id) async {

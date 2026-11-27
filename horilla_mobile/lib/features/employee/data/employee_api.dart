@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/paging.dart';
 import '../../../core/auth/session.dart';
 import 'employee_models.dart';
 
@@ -17,36 +18,23 @@ class EmployeeApi {
   /// whatever the `employee_view` accessibility setting allows -- possibly
   /// only themselves. The app does not try to predict which; it renders what
   /// it is given, and says so when that is just one row.
+  ///
+  /// Follows pages: Horilla 1 returns 20 rows whatever page_size says, so a
+  /// single page would quietly cut the directory off at 20 people.
   Future<List<DirectoryEntry>> fetchDirectory({String? search}) async {
-    try {
-      final response = await _dio.get<dynamic>(
-        '/employee/list/employees/',
-        queryParameters: {
-          if (search != null && search.isNotEmpty) 'search': search,
-          'page_size': 50,
-        },
+    final rows = await fetchPages(
+      _dio,
+      '/employee/list/employees/',
+      query: {if (search != null && search.isNotEmpty) 'search': search},
+      maxItems: 500,
+    );
+    return rows
+        .map(DirectoryEntry.fromJson)
+        .whereType<DirectoryEntry>()
+        .toList()
+      ..sort(
+        (a, b) => a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase()),
       );
-
-      final body = response.data;
-      final raw = switch (body) {
-        final Map<String, dynamic> map => map['results'],
-        final List list => list,
-        _ => null,
-      };
-      if (raw is! List) return const [];
-
-      return raw
-          .map(DirectoryEntry.fromJson)
-          .whereType<DirectoryEntry>()
-          .toList()
-        ..sort(
-          (a, b) =>
-              a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase()),
-        );
-    } on DioException catch (e) {
-      final failure = e.error;
-      throw failure is ApiFailure ? failure : const ApiUnknown();
-    }
   }
 
   Future<WorkInformation> fetchWorkInformation(int workInfoId) async {
