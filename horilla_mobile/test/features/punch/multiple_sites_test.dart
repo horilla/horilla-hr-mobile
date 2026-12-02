@@ -8,6 +8,7 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:horilla_mobile/features/home/data/home_api.dart';
 import 'package:horilla_mobile/features/home/data/home_models.dart';
 import 'package:horilla_mobile/features/punch/data/geofence.dart';
 import 'package:horilla_mobile/features/punch/data/location_service.dart';
@@ -37,13 +38,30 @@ const _branch = GeofenceSite(
   radiusInMeters: 100,
 );
 
+/// What the server says now, when the punch screen asks again.
+class _FakeHome implements HomeApi {
+  _FakeHome(this.json);
+
+  final Map<String, dynamic>? json;
+
+  @override
+  Future<HomeData> fetch() async {
+    if (json == null) throw StateError('the server cannot be reached');
+    return HomeData.fromJson({'geofence': json});
+  }
+}
+
 Future<PunchPreparation> prepare(
   LocationService location,
   GeofenceState geofence, {
   bool clockingIn = true,
+  Map<String, dynamic>? serverSays,
 }) async {
   final container = ProviderContainer(
-    overrides: [locationServiceProvider.overrideWithValue(location)],
+    overrides: [
+      locationServiceProvider.overrideWithValue(location),
+      homeApiProvider.overrideWithValue(_FakeHome(serverSays)),
+    ],
   );
   addTearDown(container.dispose);
   return container
@@ -251,6 +269,107 @@ void main() {
       final result = await prepare(_Here(0, 0), off);
       expect(result.canSubmit, isTrue);
       expect(result.coordinates, isNull, reason: 'no location is asked for');
+    });
+  });
+
+  group('a place that restricts only checking in', () {
+    const openOut = GeofenceSite(
+      name: 'Open Out',
+      latitude: 28.6139,
+      longitude: 77.2090,
+      radiusInMeters: 100,
+      unrestrictedOut: true,
+    );
+
+    test('the server says so and the app reads it', () {
+      final state = GeofenceState.fromJson({
+        'geofences': [
+          {
+            'name': 'Open Out',
+            'latitude': 28.6139,
+            'longitude': 77.2090,
+            'radius_in_meters': 100,
+            'unrestricted_out': true,
+          },
+          {
+            'name': 'Strict',
+            'latitude': 12.9716,
+            'longitude': 77.5946,
+            'radius_in_meters': 100,
+          },
+        ],
+        'location_required': true,
+      });
+      expect(state.places.map((s) => s.unrestrictedOut), [true, false]);
+    });
+
+    test('for a check out only the places that restrict it are measured', () {
+      const state = GeofenceState(enabled: true, sites: [openOut, _hq]);
+      expect(state.placesFor(clockingIn: true), hasLength(2));
+      expect(state.placesFor(clockingIn: false).single.name, 'Head Office');
+    });
+
+    test('no place restricts the check out: nothing is required', () {
+      const state = GeofenceState(enabled: true, sites: [openOut]);
+      expect(state.requiredFor(clockingIn: true), isTrue);
+      expect(state.requiredFor(clockingIn: false), isFalse);
+    });
+
+    test('checking in from outside is blocked, checking out is not', () async {
+      const state = GeofenceState(enabled: true, sites: [openOut]);
+      final away = _Here(19.0760, 72.8777);
+
+      final checkIn = await prepare(away, state, clockingIn: true);
+      expect(checkIn.canSubmit, isFalse);
+
+      final checkOut = await prepare(away, state, clockingIn: false);
+      expect(checkOut.canSubmit, isTrue);
+      expect(checkOut.coordinates, isNull, reason: 'no location is asked for');
+    });
+
+    test('checking out is measured against the places that restrict it', () async {
+      const state = GeofenceState(enabled: true, sites: [openOut, _hq]);
+      final atOpenOut = _Here(28.6139, 77.2090);
+      final result = await prepare(atOpenOut, state, clockingIn: false);
+      expect(result.canSubmit, isFalse, reason: 'Open Out does not count');
+      expect(result.blockedReason, contains('outside your workplace'));
+    });
+  });
+
+  group('the fence is read again when the punch screen opens', () {
+    final stale = GeofenceState(enabled: true, sites: [_hq]);
+
+    test('a fence switched off since Home loaded asks for no location', () async {
+      final result = await prepare(
+        _Here(19.0760, 72.8777),
+        stale,
+        serverSays: {'enabled': false, 'geofences': <Object>[], 'location_required': false},
+      );
+      expect(result.canSubmit, isTrue);
+      expect(result.coordinates, isNull);
+      expect(result.geofence!.enabled, isFalse);
+    });
+
+    test('a place added since Home loaded counts at once', () async {
+      final result = await prepare(
+        _Here(28.6139, 77.2090),
+        stale,
+        serverSays: {
+          'geofences': [
+            {'name': 'Head Office', 'latitude': 12.9716, 'longitude': 77.5946, 'radius_in_meters': 100},
+            {'name': 'Branch', 'latitude': 28.6139, 'longitude': 77.2090, 'radius_in_meters': 100},
+          ],
+          'location_required': true,
+        },
+      );
+      expect(result.canSubmit, isTrue);
+      expect(result.fence!.siteName, 'Branch');
+    });
+
+    test('when the server cannot be asked, what Home knew is used', () async {
+      final result = await prepare(_Here(19.0760, 72.8777), stale);
+      expect(result.canSubmit, isFalse);
+      expect(result.geofence, same(stale));
     });
   });
 }

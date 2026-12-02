@@ -9,7 +9,9 @@ import '../../features/auth/data/auth_models.dart';
 import '../api/api_client.dart';
 import '../api/api_failure.dart';
 import '../api/host.dart';
+import 'last_host_store.dart';
 import 'profile_store.dart';
+import 'reset_user_data.dart';
 import 'token_store.dart';
 
 /// Who is signed in, if anyone.
@@ -38,6 +40,8 @@ class Session {
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
 
 final profileStoreProvider = Provider<ProfileStore>((ref) => ProfileStore());
+
+final lastHostStoreProvider = Provider<LastHostStore>((ref) => LastHostStore());
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   return ApiClient(
@@ -113,7 +117,13 @@ class SessionController extends Notifier<Session?> {
     );
     await ref.read(profileStoreProvider).write(profile);
 
+    // Remembered beyond sign-out, so the sign-in screen opens on this server.
+    await ref.read(lastHostStoreProvider).write(host);
+
     ref.read(apiClientProvider).useHost(host);
+    // Nothing the previous person fetched may be shown to this one. No screen
+    // is listening yet, so the data is fetched again when Home opens.
+    resetUserData(ref);
     state = _sessionFrom(host, profile);
   }
 
@@ -165,6 +175,8 @@ class SessionController extends Notifier<Session?> {
   Future<void> signOut() async {
     await ref.read(tokenStoreProvider).clear();
     await ref.read(profileStoreProvider).clear();
+    // The last server is kept on purpose: the next sign-in starts from it.
     state = null;
+    resetUserDataAfterFrame(ref);
   }
 }

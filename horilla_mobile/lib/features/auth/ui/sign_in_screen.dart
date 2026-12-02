@@ -45,6 +45,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   void initState() {
     super.initState();
+    _openOnLastServer();
     // The cleartext warning is derived from the host text, so the field has
     // to drive a rebuild -- a TextEditingController changing does not by
     // itself repaint anything outside the TextField.
@@ -52,6 +53,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   void _onHostChanged() => setState(() {});
+
+  /// Starts on the server last signed in to, rather than the public demo. Not
+  /// when the person has already changed the field by the time it is read.
+  Future<void> _openOnLastServer() async {
+    final last = await ref.read(lastHostStoreProvider).read();
+    if (!mounted || last == null || _host.text != kDefaultHost) return;
+    _host.text = last;
+  }
 
   @override
   void dispose() {

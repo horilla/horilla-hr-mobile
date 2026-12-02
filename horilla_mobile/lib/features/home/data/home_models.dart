@@ -43,12 +43,17 @@ class GeofenceSite {
     required this.latitude,
     required this.longitude,
     required this.radiusInMeters,
+    this.unrestrictedOut = false,
   });
 
   final String name;
   final double latitude;
   final double longitude;
   final int radiusInMeters;
+
+  /// True when only checking in has to be inside this place: checking out is
+  /// allowed from anywhere as far as it is concerned.
+  final bool unrestrictedOut;
 
   /// Null when the entry cannot be used as a place (no coordinates, no radius).
   static GeofenceSite? fromJson(Object? value) {
@@ -63,6 +68,7 @@ class GeofenceSite {
       latitude: latitude,
       longitude: longitude,
       radiusInMeters: radius.toInt(),
+      unrestrictedOut: value['unrestricted_out'] == true,
     );
   }
 }
@@ -110,6 +116,19 @@ class GeofenceState {
     }
     return const [];
   }
+
+  /// The places a punch is measured against: for a check out, the ones that
+  /// restrict checking out. Empty means nothing is checked.
+  List<GeofenceSite> placesFor({required bool clockingIn}) {
+    if (!enabled) return const [];
+    return clockingIn
+        ? places
+        : places.where((site) => !site.unrestrictedOut).toList();
+  }
+
+  /// Whether this punch is checked against a place at all.
+  bool requiredFor({required bool clockingIn}) =>
+      placesFor(clockingIn: clockingIn).isNotEmpty;
 
   static GeofenceState fromJson(Map<String, dynamic>? json) {
     if (json == null) return const GeofenceState(enabled: false);

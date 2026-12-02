@@ -26,7 +26,12 @@ class PunchPreparation {
     this.coordinates,
     this.fence,
     this.locationFailure,
+    this.geofence,
   });
+
+  /// The fence the server described when the screen opened, which may differ
+  /// from what Home last showed: an administrator can change it at any time.
+  final GeofenceState? geofence;
 
   final bool isClockingIn;
   final Coordinates? coordinates;
@@ -75,9 +80,13 @@ class PunchController {
     required bool isClockingIn,
     required GeofenceState geofence,
   }) async {
-    if (!geofence.enabled) {
+    // Home's copy may be minutes old and the fence may have changed since:
+    // ask again now, and fall back to it only when the server cannot be asked.
+    geofence = await _currentGeofence(geofence);
+    final places = geofence.placesFor(clockingIn: isClockingIn);
+    if (places.isEmpty) {
       // No fence, so no reason to ask for a location the server will not use.
-      return PunchPreparation(isClockingIn: isClockingIn);
+      return PunchPreparation(isClockingIn: isClockingIn, geofence: geofence);
     }
 
     try {
@@ -85,8 +94,9 @@ class PunchController {
       return PunchPreparation(
         isClockingIn: isClockingIn,
         coordinates: coordinates,
+        geofence: geofence,
         fence: evaluateSites(
-          sites: geofence.places,
+          sites: places,
           latitude: coordinates.latitude,
           longitude: coordinates.longitude,
         ),
@@ -95,7 +105,16 @@ class PunchController {
       return PunchPreparation(
         isClockingIn: isClockingIn,
         locationFailure: failure,
+        geofence: geofence,
       );
+    }
+  }
+
+  Future<GeofenceState> _currentGeofence(GeofenceState fallback) async {
+    try {
+      return (await _ref.read(homeApiProvider).fetch()).geofence;
+    } catch (_) {
+      return fallback;
     }
   }
 

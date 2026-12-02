@@ -277,7 +277,10 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
 
   String _fenceLabel(PunchPreparation? preparation) {
     if (preparation == null) return 'Checking…';
-    if (!widget.geofence.enabled) return 'Not required';
+    final geofence = preparation.geofence ?? widget.geofence;
+    if (!geofence.requiredFor(clockingIn: widget.isClockingIn)) {
+      return 'Not required';
+    }
     final fence = preparation.fence;
     if (fence == null) return 'Location needed';
     if (fence.severalSites && fence.siteName != null) {
@@ -607,9 +610,10 @@ class _Banner extends StatelessWidget {
 
 /// What the punch screen needs from wherever it was opened.
 ///
-/// Carried as route `extra` rather than re-fetched: home already knows all of
-/// it, and a second fetch would let the two screens disagree about which way
-/// the punch goes -- offering "Check in" to someone already clocked in.
+/// Carried as route `extra`: home already knows which way the punch goes, and
+/// a second opinion on that would offer "Check in" to someone already clocked
+/// in. The fence is the exception: it is read again when the screen opens (see
+/// `PunchController.prepare`), as it can change while Home is on screen.
 class PunchArgs {
   const PunchArgs({
     required this.isClockingIn,
