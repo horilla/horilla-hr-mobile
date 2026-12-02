@@ -94,7 +94,8 @@ class PunchCard extends StatelessWidget {
                         color: AppColors.onDark2,
                       ),
                     ),
-                    if (geofence.enabled) const _GeofencePill(),
+                    if (geofence.enabled)
+                      _GeofencePill(several: geofence.places.length > 1),
                   ],
                 ),
               ),
@@ -365,7 +366,10 @@ class _HeroTile extends StatelessWidget {
 /// Geo-fence status. Shown only when the company actually uses the feature
 /// -- a pill saying nothing is worse than no pill.
 class _GeofencePill extends StatelessWidget {
-  const _GeofencePill();
+  const _GeofencePill({this.several = false});
+
+  /// Whether the employee has more than one place to punch from.
+  final bool several;
 
   @override
   Widget build(BuildContext context) {
@@ -392,7 +396,7 @@ class _GeofencePill extends StatelessWidget {
           Flexible(
             child: Text(
               // Not "inside": that is decided at punch time, from a live fix.
-              'Geo-fenced site',
+              several ? 'Geo-fenced sites' : 'Geo-fenced site',
               style: AppText.meta.copyWith(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,

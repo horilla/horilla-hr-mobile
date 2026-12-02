@@ -280,6 +280,11 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
     if (!widget.geofence.enabled) return 'Not required';
     final fence = preparation.fence;
     if (fence == null) return 'Location needed';
+    if (fence.severalSites && fence.siteName != null) {
+      return fence.isInside
+          ? 'Inside ${fence.siteName}'
+          : 'Outside every place';
+    }
     return fence.isInside ? 'Inside the fence' : 'Outside the fence';
   }
 }

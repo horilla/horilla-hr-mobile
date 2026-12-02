@@ -36,21 +36,95 @@ class PunchState {
   }
 }
 
+/// One place the employee may punch from.
+class GeofenceSite {
+  const GeofenceSite({
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+    required this.radiusInMeters,
+  });
+
+  final String name;
+  final double latitude;
+  final double longitude;
+  final int radiusInMeters;
+
+  /// Null when the entry cannot be used as a place (no coordinates, no radius).
+  static GeofenceSite? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final latitude = GeofenceState._toDouble(value['latitude']);
+    final longitude = GeofenceState._toDouble(value['longitude']);
+    final radius = value['radius_in_meters'];
+    if (latitude == null || longitude == null || radius is! num) return null;
+    final name = value['name'];
+    return GeofenceSite(
+      name: name is String && name.trim().isNotEmpty ? name.trim() : 'Workplace',
+      latitude: latitude,
+      longitude: longitude,
+      radiusInMeters: radius.toInt(),
+    );
+  }
+}
+
+/// Where punches are checked, as the server describes it.
+///
+/// A company can have several places (its default fence and any locations
+/// that reach the employee), and the employee's treatment decides whether a
+/// mobile punch is checked against them at all. A server that predates that
+/// sends one fence under the original keys only; that reads as a single place.
 class GeofenceState {
   const GeofenceState({
     required this.enabled,
     this.latitude,
     this.longitude,
     this.radiusInMeters,
+    this.sites = const [],
   });
 
+  /// Whether the punch is checked against a place: there is one to check
+  /// against and the treatment asks for it.
   final bool enabled;
+
+  /// The original single-fence keys, kept for what still reads them.
   final double? latitude;
   final double? longitude;
   final int? radiusInMeters;
 
+  /// Every place the employee may punch from. Empty means [latitude],
+  /// [longitude] and [radiusInMeters] describe the one place, if any.
+  final List<GeofenceSite> sites;
+
+  /// The places to measure against, whichever way the server described them.
+  List<GeofenceSite> get places {
+    if (sites.isNotEmpty) return sites;
+    if (latitude != null && longitude != null && (radiusInMeters ?? 0) > 0) {
+      return [
+        GeofenceSite(
+          name: 'Workplace',
+          latitude: latitude!,
+          longitude: longitude!,
+          radiusInMeters: radiusInMeters!,
+        ),
+      ];
+    }
+    return const [];
+  }
+
   static GeofenceState fromJson(Map<String, dynamic>? json) {
-    if (json == null || json['enabled'] != true) {
+    if (json == null) return const GeofenceState(enabled: false);
+
+    final listed = json['geofences'];
+    if (listed is List) {
+      final sites = listed
+          .map(GeofenceSite.fromJson)
+          .whereType<GeofenceSite>()
+          .toList();
+      final required = json['location_required'] != false;
+      return GeofenceState(enabled: required && sites.isNotEmpty, sites: sites);
+    }
+
+    if (json['enabled'] != true) {
       return const GeofenceState(enabled: false);
     }
     return GeofenceState(

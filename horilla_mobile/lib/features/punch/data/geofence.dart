@@ -12,6 +12,8 @@ library;
 
 import 'dart:math' as math;
 
+import '../../home/data/home_models.dart';
+
 /// Mean Earth radius in metres, which is what geopy's `geodesic` approximates
 /// closely enough at fence distances (tens to hundreds of metres).
 const double _earthRadiusMetres = 6371008.8;
@@ -43,10 +45,21 @@ double distanceInMetres({
 
 /// Where the caller stands relative to the fence.
 class FencePosition {
-  const FencePosition({required this.distanceFromCentre, required this.radius});
+  const FencePosition({
+    required this.distanceFromCentre,
+    required this.radius,
+    this.siteName,
+    this.severalSites = false,
+  });
 
   final double distanceFromCentre;
   final double radius;
+
+  /// The place measured against, when it has a name worth saying.
+  final String? siteName;
+
+  /// Whether the employee has more than one place to punch from.
+  final bool severalSites;
 
   bool get isInside => distanceFromCentre <= radius;
 
@@ -55,11 +68,17 @@ class FencePosition {
 
   /// Short human phrase for the punch screen.
   String get description {
+    final named = severalSites && siteName != null;
     if (isInside) {
-      return 'Inside the fence · ${formatDistance(radius - distanceFromCentre)} '
-          'from its edge';
+      return named
+          ? 'Inside $siteName · ${formatDistance(radius - distanceFromCentre)} '
+                'from its edge'
+          : 'Inside the fence · ${formatDistance(radius - distanceFromCentre)} '
+                'from its edge';
     }
-    return '${formatDistance(metresOutside)} outside the fence';
+    return named
+        ? '${formatDistance(metresOutside)} from the nearest place, $siteName'
+        : '${formatDistance(metresOutside)} outside the fence';
   }
 }
 
@@ -95,4 +114,44 @@ FencePosition? evaluateFence({
     ),
     radius: radiusInMetres.toDouble(),
   );
+}
+
+/// Where the caller stands relative to a set of places they may punch from.
+///
+/// Inside any one of them is enough, as on the server. When inside several,
+/// the one they are deepest in is reported; when inside none, the nearest.
+/// Null when there is nothing to measure against.
+FencePosition? evaluateSites({
+  required List<GeofenceSite> sites,
+  required double latitude,
+  required double longitude,
+}) {
+  FencePosition? best;
+  for (final site in sites) {
+    if (site.radiusInMeters <= 0) continue;
+    final position = FencePosition(
+      distanceFromCentre: distanceInMetres(
+        fromLatitude: site.latitude,
+        fromLongitude: site.longitude,
+        toLatitude: latitude,
+        toLongitude: longitude,
+      ),
+      radius: site.radiusInMeters.toDouble(),
+      siteName: site.name,
+      severalSites: sites.length > 1,
+    );
+    if (best == null || _better(position, best)) best = position;
+  }
+  return best;
+}
+
+/// Inside beats outside; between two insides the deeper wins, between two
+/// outsides the nearer.
+bool _better(FencePosition candidate, FencePosition best) {
+  if (candidate.isInside != best.isInside) return candidate.isInside;
+  if (candidate.isInside) {
+    return candidate.radius - candidate.distanceFromCentre >
+        best.radius - best.distanceFromCentre;
+  }
+  return candidate.metresOutside < best.metresOutside;
 }

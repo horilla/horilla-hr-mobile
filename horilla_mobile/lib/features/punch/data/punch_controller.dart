@@ -48,9 +48,14 @@ class PunchPreparation {
   String? get blockedReason {
     if (locationFailure != null) return locationFailure!.message;
     if (fence != null && !fence!.isInside) {
+      final action = isClockingIn ? 'in' : 'out';
+      if (fence!.severalSites && fence!.siteName != null) {
+        return 'You are ${formatDistance(fence!.metresOutside)} from the '
+            'nearest place you can clock $action from (${fence!.siteName}). '
+            'Move closer to clock $action.';
+      }
       return 'You are ${formatDistance(fence!.metresOutside)} outside your '
-          'workplace. Move closer to clock '
-          '${isClockingIn ? 'in' : 'out'}.';
+          'workplace. Move closer to clock $action.';
     }
     return null;
   }
@@ -80,10 +85,8 @@ class PunchController {
       return PunchPreparation(
         isClockingIn: isClockingIn,
         coordinates: coordinates,
-        fence: evaluateFence(
-          fenceLatitude: geofence.latitude,
-          fenceLongitude: geofence.longitude,
-          radiusInMetres: geofence.radiusInMeters,
+        fence: evaluateSites(
+          sites: geofence.places,
           latitude: coordinates.latitude,
           longitude: coordinates.longitude,
         ),
