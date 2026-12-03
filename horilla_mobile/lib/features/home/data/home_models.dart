@@ -86,7 +86,13 @@ class GeofenceState {
     this.longitude,
     this.radiusInMeters,
     this.sites = const [],
+    this.clientIp,
   });
+
+  /// The address the server sees this phone connecting from, or null when the
+  /// server does not say. Shown on the punch page; the network is not checked
+  /// for a mobile punch unless the employee's treatment asks for it.
+  final String? clientIp;
 
   /// Whether the punch is checked against a place: there is one to check
   /// against and the treatment asks for it.
@@ -133,6 +139,11 @@ class GeofenceState {
   static GeofenceState fromJson(Map<String, dynamic>? json) {
     if (json == null) return const GeofenceState(enabled: false);
 
+    final seen = json['client_ip'];
+    final clientIp = seen is String && seen.trim().isNotEmpty
+        ? seen.trim()
+        : null;
+
     final listed = json['geofences'];
     if (listed is List) {
       final sites = listed
@@ -140,14 +151,19 @@ class GeofenceState {
           .whereType<GeofenceSite>()
           .toList();
       final required = json['location_required'] != false;
-      return GeofenceState(enabled: required && sites.isNotEmpty, sites: sites);
+      return GeofenceState(
+        enabled: required && sites.isNotEmpty,
+        sites: sites,
+        clientIp: clientIp,
+      );
     }
 
     if (json['enabled'] != true) {
-      return const GeofenceState(enabled: false);
+      return GeofenceState(enabled: false, clientIp: clientIp);
     }
     return GeofenceState(
       enabled: true,
+      clientIp: clientIp,
       latitude: _toDouble(json['latitude']),
       longitude: _toDouble(json['longitude']),
       radiusInMeters: json['radius_in_meters'] is int

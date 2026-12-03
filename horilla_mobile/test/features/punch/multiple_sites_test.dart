@@ -170,6 +170,37 @@ void main() {
       expect(GeofenceState.fromJson(null).enabled, isFalse);
       expect(GeofenceState.fromJson({'enabled': false}).enabled, isFalse);
     });
+
+    test('the address the server sees is kept, whatever the fence says', () {
+      expect(
+        GeofenceState.fromJson({'enabled': false, 'client_ip': ' 203.0.113.9 '})
+            .clientIp,
+        '203.0.113.9',
+      );
+      expect(
+        GeofenceState.fromJson({
+          'geofences': const [],
+          'client_ip': '2001:db8::1',
+        }).clientIp,
+        '2001:db8::1',
+      );
+      expect(
+        GeofenceState.fromJson({
+          'enabled': true,
+          'latitude': 1.0,
+          'longitude': 2.0,
+          'radius_in_meters': 50,
+          'client_ip': '198.51.100.2',
+        }).clientIp,
+        '198.51.100.2',
+      );
+    });
+
+    test('a server that does not send one leaves it empty', () {
+      expect(GeofenceState.fromJson({'enabled': false}).clientIp, isNull);
+      expect(GeofenceState.fromJson({'client_ip': ''}).clientIp, isNull);
+      expect(GeofenceState.fromJson(null).clientIp, isNull);
+    });
   });
 
   group('measuring against several places', () {
