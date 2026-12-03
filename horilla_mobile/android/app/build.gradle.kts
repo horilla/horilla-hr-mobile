@@ -39,6 +39,9 @@ android {
 
     buildTypes {
         getByName("release") {
+            // Without a signing config the release APK is unsigned and a phone refuses it ("package appears to be
+            // invalid"). The debug key signs builds that are sideloaded for testing; a store release needs its own.
+            signingConfig = signingConfigs.getByName("debug")
             isShrinkResources = true // This requires isMinifyEnabled = true
         }
         getByName("debug") {
