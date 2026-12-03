@@ -191,7 +191,8 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
                         ),
                       ),
                       ('Location check', _fenceLabel(preparation)),
-                      ('Your public IP', _addressLabel(preparation)),
+                      if (_publicAddress(preparation) != null)
+                        ('Your public IP', _publicAddress(preparation)!),
                     ],
                   ),
 
@@ -276,12 +277,10 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
     );
   }
 
-  /// The address the server sees this phone from, as the server last said.
-  String _addressLabel(PunchPreparation? preparation) {
-    final ip = (preparation?.geofence ?? widget.geofence).clientIp;
-    if (ip != null) return ip;
-    return preparation == null ? 'Checking…' : '—';
-  }
+  /// The address the server sees this phone from, or null when it does not
+  /// say: the server sends it only to someone an IP restriction applies to.
+  String? _publicAddress(PunchPreparation? preparation) =>
+      (preparation?.geofence ?? widget.geofence).clientIp;
 
   String _fenceLabel(PunchPreparation? preparation) {
     if (preparation == null) return 'Checking…';
