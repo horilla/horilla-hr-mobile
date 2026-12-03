@@ -196,6 +196,23 @@ void main() {
       );
     });
 
+    test('whether the address is on an allowed network is kept when sent', () {
+      expect(
+        GeofenceState.fromJson({
+          'enabled': false,
+          'client_ip': '203.0.113.9',
+          'on_network': true,
+        }).onNetwork,
+        isTrue,
+      );
+      expect(
+        GeofenceState.fromJson({'client_ip': '1.2.3.4', 'on_network': false})
+            .onNetwork,
+        isFalse,
+      );
+      expect(GeofenceState.fromJson({'enabled': false}).onNetwork, isNull);
+    });
+
     test('a server that does not send one leaves it empty', () {
       expect(GeofenceState.fromJson({'enabled': false}).clientIp, isNull);
       expect(GeofenceState.fromJson({'client_ip': ''}).clientIp, isNull);

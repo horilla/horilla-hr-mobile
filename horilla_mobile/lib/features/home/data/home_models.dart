@@ -87,12 +87,17 @@ class GeofenceState {
     this.radiusInMeters,
     this.sites = const [],
     this.clientIp,
+    this.onNetwork,
   });
 
   /// The address the server sees this phone connecting from, or null when the
   /// server does not say. Shown on the punch page; the network is not checked
   /// for a mobile punch unless the employee's treatment asks for it.
   final String? clientIp;
+
+  /// Whether that address is on one of the employee's allowed networks;
+  /// null when the server does not say.
+  final bool? onNetwork;
 
   /// Whether the punch is checked against a place: there is one to check
   /// against and the treatment asks for it.
@@ -144,6 +149,10 @@ class GeofenceState {
         ? seen.trim()
         : null;
 
+    final onNetwork = json['on_network'] is bool
+        ? json['on_network'] as bool
+        : null;
+
     final listed = json['geofences'];
     if (listed is List) {
       final sites = listed
@@ -155,15 +164,21 @@ class GeofenceState {
         enabled: required && sites.isNotEmpty,
         sites: sites,
         clientIp: clientIp,
+        onNetwork: onNetwork,
       );
     }
 
     if (json['enabled'] != true) {
-      return GeofenceState(enabled: false, clientIp: clientIp);
+      return GeofenceState(
+        enabled: false,
+        clientIp: clientIp,
+        onNetwork: onNetwork,
+      );
     }
     return GeofenceState(
       enabled: true,
       clientIp: clientIp,
+      onNetwork: onNetwork,
       latitude: _toDouble(json['latitude']),
       longitude: _toDouble(json['longitude']),
       radiusInMeters: json['radius_in_meters'] is int

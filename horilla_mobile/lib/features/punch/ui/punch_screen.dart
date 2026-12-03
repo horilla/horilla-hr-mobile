@@ -193,6 +193,13 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
                       ('Location check', _fenceLabel(preparation)),
                       if (_publicAddress(preparation) != null)
                         ('Your public IP', _publicAddress(preparation)!),
+                      if (_onNetwork(preparation) != null)
+                        (
+                          'Network',
+                          _onNetwork(preparation)!
+                              ? 'On an allowed network'
+                              : 'Not on an allowed network',
+                        ),
                     ],
                   ),
 
@@ -281,6 +288,10 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
   /// say: the server sends it only to someone an IP restriction applies to.
   String? _publicAddress(PunchPreparation? preparation) =>
       (preparation?.geofence ?? widget.geofence).clientIp;
+
+  /// Whether that address is on an allowed network, when the server says.
+  bool? _onNetwork(PunchPreparation? preparation) =>
+      (preparation?.geofence ?? widget.geofence).onNetwork;
 
   String _fenceLabel(PunchPreparation? preparation) {
     if (preparation == null) return 'Checking…';
