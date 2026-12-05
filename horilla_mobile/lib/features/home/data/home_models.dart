@@ -237,6 +237,11 @@ class TodayTotals {
   }
 
   int get workedSeconds => secondsOf(worked) ?? 0;
+
+  /// Null when the server does not report breaks (compat mode: Horilla 1
+  /// has no break total), so the screen can say "unknown" rather than
+  /// claiming no break was taken.
+  int? get breakSeconds => secondsOf(breakTime);
   int? get shiftSeconds {
     final s = secondsOf(minimumHour);
     return s == null || s == 0 ? null : s;

@@ -19,15 +19,21 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/paging.dart';
+import '../../../core/api/server_mode.dart';
 import '../../../core/auth/session.dart';
 import 'approval_models.dart';
 
 typedef _Parse = ApprovalItem? Function(Object?);
 
 class ApprovalsApi {
-  ApprovalsApi(this._dio);
+  ApprovalsApi(this._dio, {this.mode = ServerMode.full});
 
   final Dio _dio;
+
+  /// Compat-mode servers lack the leave-cancellation flow and have a reject
+  /// endpoint that is unsafe to call; see [fetchInbox].
+  final ServerMode mode;
 
   /// ponytail: pages capped at 5 x 100 per source. A manager with more than
   /// 500 open requests of one kind has a problem this screen can't fix;
@@ -43,15 +49,24 @@ class ApprovalsApi {
       (
         '/leave/request/',
         {'status': 'requested'},
-        (v) => ApprovalItem.fromLeave(v, selfId: selfId),
+        // Horilla 1's leave/reject/ looks up the *approver's* leave balance
+        // rather than the requester's, so it errors or corrects the wrong
+        // person's balance. On compat servers rejecting is left to the web.
+        (v) => ApprovalItem.fromLeave(
+          v,
+          selfId: selfId,
+          canReject: mode == ServerMode.full,
+        ),
       ),
-      (
-        // HR 2.2.0+. Older servers have no such status and answer with an
-        // empty list, so this source simply contributes nothing there.
-        '/leave/request/',
-        {'status': 'cancel_requested'},
-        (v) => ApprovalItem.fromLeaveCancellation(v, selfId: selfId),
-      ),
+      // HR 2.2.0+. Compat servers have no such status, and Horilla 1 rejects
+      // an unknown status value with a 400 rather than an empty list -- so it
+      // is not asked for at all there.
+      if (mode == ServerMode.full)
+        (
+          '/leave/request/',
+          {'status': 'cancel_requested'},
+          (v) => ApprovalItem.fromLeaveCancellation(v, selfId: selfId),
+        ),
       (
         '/leave/allocation-request/',
         const {},
@@ -114,24 +129,14 @@ class ApprovalsApi {
     Map<String, dynamic> query,
     _Parse parse,
   ) async {
-    final items = <ApprovalItem>[];
-    for (var page = 1; page <= _maxPages; page++) {
-      final body = await _get(path, {
-        ...query,
-        'page_size': _pageSize,
-        'page': page,
-      });
-      final raw = switch (body) {
-        final Map<String, dynamic> map => map['results'],
-        final List list => list,
-        _ => null,
-      };
-      if (raw is! List) break;
-      items.addAll(raw.map(parse).whereType<ApprovalItem>());
-      // A bare list, or a last page, ends it.
-      if (body is! Map<String, dynamic> || body['next'] == null) break;
-    }
-    return items;
+    final rows = await fetchPages(
+      _dio,
+      path,
+      query: query,
+      pageSize: _pageSize,
+      maxPages: _maxPages,
+    );
+    return rows.map(parse).whereType<ApprovalItem>().toList();
   }
 
   Future<Object?> _get(String path, Map<String, dynamic> query) async {
@@ -243,5 +248,8 @@ class ApprovalsApi {
 }
 
 final approvalsApiProvider = Provider<ApprovalsApi>(
-  (ref) => ApprovalsApi(ref.watch(apiClientProvider).dio),
+  (ref) => ApprovalsApi(
+    ref.watch(apiClientProvider).dio,
+    mode: ref.watch(sessionProvider)?.mode ?? ServerMode.full,
+  ),
 );

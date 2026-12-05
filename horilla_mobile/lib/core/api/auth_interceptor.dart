@@ -23,6 +23,28 @@ import 'api_failure.dart';
 /// Called when the session cannot be recovered. The app routes to sign-in.
 typedef OnSessionLost = void Function();
 
+/// True when a response means the session's token is no longer accepted,
+/// whatever its status code says.
+///
+/// Horilla 1.5 and later answer an expired or missing token with **403**, not
+/// 401: their first authentication class (RejectBasicAuthentication) sends no
+/// WWW-Authenticate header, and DRF downgrades a 401 it cannot challenge for.
+/// Reading that as "forbidden" would leave someone whose 30-day token lapsed
+/// looking at "You don't have access" on every screen, with no way out.
+///
+/// The body is what tells the two 403s apart: simplejwt's own
+/// `token_not_valid` code, or DRF's "credentials were not provided".
+bool isSessionRejected(Response<dynamic>? response) {
+  final status = response?.statusCode;
+  if (status == 401) return true;
+  if (status != 403) return false;
+  final body = response?.data;
+  if (body is! Map) return false;
+  if (body['code'] == 'token_not_valid') return true;
+  final detail = body['detail'];
+  return detail is String && detail.contains('credentials were not provided');
+}
+
 class AuthInterceptor extends QueuedInterceptor {
   AuthInterceptor({
     required this.tokenStore,
@@ -59,11 +81,10 @@ class AuthInterceptor extends QueuedInterceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
-    final status = err.response?.statusCode;
     final options = err.requestOptions;
 
     final shouldTry =
-        status == 401 &&
+        isSessionRejected(err.response) &&
         options.extra[skipAuthKey] != true &&
         options.extra[_retriedKey] != true;
 
@@ -122,11 +143,13 @@ class AuthInterceptor extends QueuedInterceptor {
 
   Future<StoredSession?> _performRefresh() async {
     final current = await tokenStore.read();
+    // Compat-mode servers issue no refresh token: an expired one simply ends
+    // the session, which is the honest outcome.
     if (current == null || current.refreshToken.isEmpty) return null;
 
     try {
       final response = await refreshClient.post<dynamic>(
-        '${current.host}/api/v1/auth/refresh/',
+        '${current.host}${current.mode.prefix}/auth/refresh/',
         data: {'refresh': current.refreshToken},
       );
 

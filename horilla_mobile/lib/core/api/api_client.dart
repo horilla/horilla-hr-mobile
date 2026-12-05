@@ -11,9 +11,7 @@ import '../auth/token_store.dart';
 import 'auth_interceptor.dart';
 import 'error_interceptor.dart';
 import 'retry_interceptor.dart';
-
-/// Everything under /api/v1/. The unversioned /api/ alias is deprecated.
-const String kApiPrefix = '/api/v1';
+import 'server_mode.dart';
 
 class ApiClient {
   ApiClient({
@@ -49,8 +47,8 @@ class ApiClient {
 
   Dio get dio => _dio;
 
-  /// Points the client at a host. Called after sign-in, and on restore.
-  void useHost(String host) {
-    _dio.options.baseUrl = '$host$kApiPrefix';
+  /// Points the client at a server. Called after sign-in, and on restore.
+  void useServer(String host, ServerMode mode) {
+    _dio.options.baseUrl = '$host${mode.prefix}';
   }
 }

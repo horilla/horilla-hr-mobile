@@ -2,7 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/server_mode.dart';
 import '../../../core/auth/session.dart';
+import 'compat_home_api.dart';
 import 'home_models.dart';
 
 class HomeApi {
@@ -23,9 +25,16 @@ class HomeApi {
   }
 }
 
-final homeApiProvider = Provider<HomeApi>(
-  (ref) => HomeApi(ref.watch(apiClientProvider).dio),
-);
+final homeApiProvider = Provider<HomeApi>((ref) {
+  final dio = ref.watch(apiClientProvider).dio;
+  final session = ref.watch(sessionProvider);
+  // Compat-mode servers have no /mobile/home/; the same screen is built from
+  // their separate endpoints instead.
+  if (session != null && session.mode == ServerMode.compat) {
+    return CompatHomeApi(dio, session);
+  }
+  return HomeApi(dio);
+});
 
 /// The home screen's data.
 ///

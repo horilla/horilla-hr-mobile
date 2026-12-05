@@ -20,17 +20,31 @@ class LeaveApi {
       final responses = await Future.wait([
         _dio.get<dynamic>('/leave/available-leave/'),
         _dio.get<dynamic>('/leave/user-request/'),
-        _dio.get<dynamic>('/leave/holiday/'),
       ]);
+      final holidays = await _holidays();
 
       return LeaveOverview(
         balances: _list(responses[0].data, LeaveBalance.fromJson),
         requests: _list(responses[1].data, LeaveRequestSummary.fromJson),
-        holidays: _upcoming(_list(responses[2].data, Holiday.fromJson)),
+        holidays: _upcoming(_list(holidays, Holiday.fromJson)),
       );
     } on DioException catch (e) {
       final failure = e.error;
       throw failure is ApiFailure ? failure : const ApiUnknown();
+    }
+  }
+
+  /// Holidays are a side panel, so they may fail alone. On Horilla 1 the
+  /// endpoint needs `leave.view_holiday`, which ordinary employees lack --
+  /// treated as fatal, that 403 would take the whole leave screen down with
+  /// it. (It also reads a model the web no longer writes, so it is often
+  /// empty there anyway.) An ended session still ends the screen.
+  Future<Object?> _holidays() async {
+    try {
+      return (await _dio.get<dynamic>('/leave/holiday/')).data;
+    } on DioException catch (e) {
+      if (e.error is ApiUnauthenticated) rethrow;
+      return null;
     }
   }
 

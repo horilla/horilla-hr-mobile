@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../core/api/server_mode.dart';
 import '../../../core/auth/biometric_lock.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/theme/tokens.dart';
@@ -79,6 +80,22 @@ class MeScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+
+                if (session != null && session.mode == ServerMode.compat) ...[
+                  const SizedBox(height: AppSpace.x12),
+                  // Older servers (Horilla 1, and 2.0-2.1.7) work, but a few
+                  // things behave differently. Saying so here means nobody --
+                  // the person, or support -- is left guessing why.
+                  AppCard(
+                    padding: const EdgeInsets.all(AppSpace.x12),
+                    child: Text(
+                      'Connected to an older Horilla release. Sign-in '
+                      'expires sooner, and leave requests can only be '
+                      'rejected on the web.',
+                      style: AppText.meta,
+                    ),
+                  ),
+                ],
 
                 if (session != null && session.isCleartext) ...[
                   const SizedBox(height: AppSpace.x12),

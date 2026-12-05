@@ -63,7 +63,16 @@ Horilla HR Mobile is the companion app for [Horilla HR](https://github.com/horil
 
 ### Using the app
 
-You need a **Horilla HR 2.0 or later** server. The app signs in with your normal Horilla username and password.
+The app works with **Horilla HR 1.4 and later**, including every Horilla 2 release. It signs in with your normal Horilla username and password.
+
+Servers older than Horilla 2.1.8 lack the API the app was designed around, so the app adapts. On those servers:
+
+- **Sign-in expires** when the server's token does (30 days on Horilla 1), and you sign in again. There is no silent renewal.
+- **Leave rejection happens on the web.** Horilla 1's reject endpoint updates the wrong person's leave balance, so the app does not call it. Approving works.
+- **Break time isn't shown**, because those servers don't report it.
+- Your role and permissions are read from the server's permission checks rather than a single manifest, and the home screen is assembled from several requests.
+
+Horilla 1.6.0 can't be used because of a sign-in bug in that release; update it to 1.6.1. Horilla 1.3 and earlier aren't supported.
 
 1. Open the app and enter your server's address, for example `hr.yourcompany.com`.
 2. Sign in.
@@ -108,7 +117,7 @@ horilla_mobile/lib/
     └── employee/  facedetection/  auth/  shell/
 ```
 
-The app talks to Horilla's REST API at `/api/v1/`. Parsing is deliberately defensive, because real servers vary: fields go missing, blanks arrive where nulls were expected, and older versions lack some endpoints. Where an endpoint may not exist on an older server, the app falls back instead of failing.
+The app talks to Horilla's REST API at `/api/v1/` on Horilla 2.1.8 and later, and at the unversioned `/api/` on older servers. It decides which at sign-in from `/health/` and stores that choice with the session (`ServerMode`). Screens never branch on it; only the data layer does. Parsing is deliberately defensive, because real servers vary: fields go missing, blanks arrive where nulls were expected, and older versions lack some endpoints. Where an endpoint may not exist on an older server, the app falls back instead of failing.
 
 ### Checks
 

@@ -1,13 +1,10 @@
-/// The v1/v2 boundary.
+/// How a server's answers are read before deciding which mode it needs.
 ///
-/// This app targets Horilla v2 only. v1 mounts its API at `/api/` with an
-/// auth module containing nothing but `login/` -- no refresh, so a session
-/// would die after an hour with no way to renew it. Supporting it would be a
-/// second app, not a shim.
-///
-/// What is pinned here is that each way of being incompatible produces a
-/// *different* message, because the thing the admin has to do differs: migrate
-/// from v1, update an old v2, or check the address.
+/// `ServerInfo` is the full-mode marker on /health/: Horilla 2.1.8 and later
+/// report `product` and `api`; everything older -- all of Horilla 1, and 2.0
+/// to 2.1.7 -- does not, and runs in compat mode. `hasMobileApi` is the
+/// full-mode bar a login must clear. The end-to-end sign-in path for both
+/// modes is in server_mode_detection_test.dart.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +38,8 @@ void main() {
 
     test('a health response without the contract is not enough', () {
       // Every Horilla before the contract fields looks like this -- all of v1
-      // and early v2. The caller distinguishes them with a route probe.
+      // and early v2. Both run in compat mode, so there is nothing more to
+      // tell apart.
       expect(ServerInfo.fromJson({'status': 'ok'}), isNull);
       expect(
         ServerInfo.fromJson({'status': 'ok', 'product': 'horilla'}),

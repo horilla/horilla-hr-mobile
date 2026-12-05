@@ -9,6 +9,7 @@ import '../../features/auth/data/auth_models.dart';
 import '../api/api_client.dart';
 import '../api/api_failure.dart';
 import '../api/host.dart';
+import '../api/server_mode.dart';
 import 'last_host_store.dart';
 import 'profile_store.dart';
 import 'reset_user_data.dart';
@@ -24,6 +25,7 @@ class Session {
     required this.isCleartext,
     required this.geoFencingEnabled,
     required this.faceDetectionEnabled,
+    this.mode = ServerMode.full,
   });
 
   final String host;
@@ -35,6 +37,10 @@ class Session {
 
   final bool geoFencingEnabled;
   final bool faceDetectionEnabled;
+
+  /// Which API the server speaks. Read by the few data-layer classes whose
+  /// behaviour differs; screens never branch on it.
+  final ServerMode mode;
 }
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
@@ -79,23 +85,32 @@ class SessionController extends Notifier<Session?> {
     final host = normalised.host;
 
     final api = ref.read(authApiProvider);
-    await api.probe(host);
+    final mode = await api.probe(host);
 
     final result = await api.signIn(
       host: host,
+      mode: mode,
       username: username,
       password: password,
     );
 
-    // The pre-flight catches a server that reports an old version, but one
-    // that reports no version at all still reaches here. Credentials were
-    // correct; the server simply cannot support the app. Nothing is stored,
-    // so this leaves no half-session behind.
-    if (!result.hasMobileApi) {
-      throw const ApiIncompatibleServer(
-        'Signed in, but this Horilla server is missing the mobile API. '
-        'It needs updating before the app can use it.',
-      );
+    // Each mode has its own bar, checked before anything is stored, so a
+    // rejection leaves no half-session behind.
+    var capabilities = result.capabilities;
+    switch (mode) {
+      case ServerMode.full:
+        // The server claimed the mobile API on /health/; a login that does
+        // not deliver it means something between the two is wrong.
+        if (!result.hasMobileApi) {
+          throw const ApiIncompatibleServer(
+            'Signed in, but this Horilla server is missing the mobile API. '
+            'It needs updating before the app can use it.',
+          );
+        }
+      case ServerMode.compat:
+        await api.checkCompatMinimum(host, result.accessToken);
+        // No manifest on these servers: work it out from their checks.
+        capabilities = await api.compatCapabilities(host, result.accessToken);
     }
 
     await ref
@@ -105,12 +120,13 @@ class SessionController extends Notifier<Session?> {
             host: host,
             accessToken: result.accessToken,
             refreshToken: result.refreshToken,
+            mode: mode,
           ),
         );
 
     final profile = StoredProfile(
       user: result.user,
-      capabilities: result.capabilities,
+      capabilities: capabilities,
       isCleartext: normalised.isCleartext,
       geoFencingEnabled: result.geoFencingEnabled,
       faceDetectionEnabled: result.faceDetectionEnabled,
@@ -120,11 +136,11 @@ class SessionController extends Notifier<Session?> {
     // Remembered beyond sign-out, so the sign-in screen opens on this server.
     await ref.read(lastHostStoreProvider).write(host);
 
-    ref.read(apiClientProvider).useHost(host);
+    ref.read(apiClientProvider).useServer(host, mode);
     // Nothing the previous person fetched may be shown to this one. No screen
     // is listening yet, so the data is fetched again when Home opens.
     resetUserData(ref);
-    state = _sessionFrom(host, profile);
+    state = _sessionFrom(host, profile, mode);
   }
 
   /// Restores a session from storage at launch.
@@ -143,7 +159,7 @@ class SessionController extends Notifier<Session?> {
       return;
     }
 
-    ref.read(apiClientProvider).useHost(stored.host);
+    ref.read(apiClientProvider).useServer(stored.host, stored.mode);
 
     final profile = await ref.read(profileStoreProvider).read();
     if (profile == null) {
@@ -156,21 +172,24 @@ class SessionController extends Notifier<Session?> {
         isCleartext: stored.host.startsWith('http://'),
         geoFencingEnabled: false,
         faceDetectionEnabled: false,
+        mode: stored.mode,
       );
       return;
     }
 
-    state = _sessionFrom(stored.host, profile);
+    state = _sessionFrom(stored.host, profile, stored.mode);
   }
 
-  Session _sessionFrom(String host, StoredProfile profile) => Session(
-    host: host,
-    user: profile.user,
-    capabilities: profile.capabilities,
-    isCleartext: profile.isCleartext,
-    geoFencingEnabled: profile.geoFencingEnabled,
-    faceDetectionEnabled: profile.faceDetectionEnabled,
-  );
+  Session _sessionFrom(String host, StoredProfile profile, ServerMode mode) =>
+      Session(
+        host: host,
+        user: profile.user,
+        capabilities: profile.capabilities,
+        isCleartext: profile.isCleartext,
+        geoFencingEnabled: profile.geoFencingEnabled,
+        faceDetectionEnabled: profile.faceDetectionEnabled,
+        mode: mode,
+      );
 
   Future<void> signOut() async {
     await ref.read(tokenStoreProvider).clear();

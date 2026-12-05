@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/paging.dart';
 import '../../../core/auth/session.dart';
 import 'request_models.dart';
 
@@ -17,19 +18,43 @@ class RequestsApi {
   /// them when the asset service is unhappy. A partial list is far more
   /// useful than an error page, and the alternative -- all-or-nothing --
   /// makes the whole tab hostage to the least reliable endpoint.
-  Future<RequestInbox> fetchInbox() async {
+  ///
+  /// Only the signed-in person's own requests. These lists are scoped by the
+  /// server to what the caller may *see* -- their team's for a manager,
+  /// everyone's for HR, and on Horilla 1 every asset request in the company
+  /// for anyone -- but this screen is "my requests"; deciding on other
+  /// people's is the Approvals tab. So each row is kept only when it belongs
+  /// to [selfId], and the filter is also sent to the server wherever it
+  /// accepts one, so the pages walked are mostly the person's own.
+  Future<RequestInbox> fetchInbox({required int selfId}) async {
+    final mine = {'employee_id': selfId};
     final results = await Future.wait([
       _collect(
         '/base/shift-requests/',
         (v) => WorkRequest.fromShiftLike(v, RequestKind.shift),
+        selfId: selfId,
+        query: mine,
       ),
       _collect(
         '/base/worktype-requests/',
         (v) => WorkRequest.fromShiftLike(v, RequestKind.workType),
+        selfId: selfId,
+        query: mine,
       ),
-      _collect('/asset/asset-requests/', WorkRequest.fromAssetRequest),
+      // No usable filter on either kind of server: Horilla 1 ignores every
+      // query parameter here.
+      _collect(
+        '/asset/asset-requests/',
+        WorkRequest.fromAssetRequest,
+        selfId: selfId,
+        owner: 'requested_employee_id',
+      ),
       // Note the spelling: the server's route really is "reimbusement".
-      _collect('/payroll/reimbusement/', WorkRequest.fromReimbursement),
+      _collect(
+        '/payroll/reimbusement/',
+        WorkRequest.fromReimbursement,
+        selfId: selfId,
+      ),
     ]);
 
     final merged = results.expand((r) => r).toList()
@@ -47,12 +72,19 @@ class RequestsApi {
 
   Future<List<WorkRequest>> _collect(
     String path,
-    WorkRequest? Function(Object?) parse,
-  ) async {
+    WorkRequest? Function(Object?) parse, {
+    required int selfId,
+    Map<String, dynamic> query = const {},
+    String owner = 'employee_id',
+  }) async {
     try {
-      final response = await _dio.get<dynamic>(path);
-      return _items(response.data, parse);
-    } on DioException {
+      final rows = await fetchPages(_dio, path, query: query, maxPages: 5);
+      return rows
+          .where((r) => r is Map && ownerOf(r[owner]) == selfId)
+          .map(parse)
+          .whereType<WorkRequest>()
+          .toList();
+    } on ApiFailure {
       // Deliberately swallowed -- see fetchInbox. One unavailable request
       // type must not blank the others.
       return const [];
@@ -127,14 +159,13 @@ class RequestsApi {
   ) async {
     final wanted = draft.toJson(employeeId)['requested_date'];
     try {
-      final response = await _dio.get<dynamic>(
+      final rows = await fetchPages(
+        _dio,
         '/base/worktype-requests/',
-        queryParameters: {'page_size': 100},
+        query: {'employee_id': employeeId},
+        maxPages: 3,
       );
-      return _items<Map<String, dynamic>>(
-        response.data,
-        (v) => v is Map<String, dynamic> ? v : null,
-      ).any(
+      return rows.whereType<Map<String, dynamic>>().any(
         (r) =>
             r['employee_id'] == employeeId &&
             r['work_type_id'] == draft.requestedId &&
@@ -142,7 +173,7 @@ class RequestsApi {
             r['approved'] != true &&
             r['canceled'] != true,
       );
-    } on DioException {
+    } on ApiFailure {
       return false;
     }
   }
@@ -183,7 +214,8 @@ final requestsApiProvider = Provider<RequestsApi>(
 );
 
 final requestInboxProvider = FutureProvider<RequestInbox>((ref) {
-  return ref.watch(requestsApiProvider).fetchInbox();
+  final selfId = ref.watch(sessionProvider)?.user.id ?? 0;
+  return ref.watch(requestsApiProvider).fetchInbox(selfId: selfId);
 });
 
 final shiftOptionsProvider = FutureProvider<List<RequestOption>>((ref) {

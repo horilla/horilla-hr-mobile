@@ -77,9 +77,17 @@ class ApprovalItem {
 
   static final _day = DateFormat('d MMM');
 
+  /// Advisory lines as one sentence run, or null when there are none.
+  static String? _joined(List<String> lines) =>
+      lines.isEmpty ? null : lines.join(' ');
+
   // --- one adapter per source --------------------------------------------
 
-  static ApprovalItem? fromLeave(Object? v, {required int selfId}) {
+  static ApprovalItem? fromLeave(
+    Object? v, {
+    required int selfId,
+    bool canReject = true,
+  }) {
     if (v is! Map<String, dynamic> || v['status'] != 'requested') return null;
     final employee = _nested(v['employee_id']);
     if (employee == null || employee.$1 == selfId) return null;
@@ -97,10 +105,13 @@ class ApprovalItem {
         if (start != null) _range(start, end),
         if (days != null) _days(days),
       ].join(' · '),
-      warning: clashes is int && clashes > 0
-          ? 'Overlaps $clashes approved '
-                '${clashes == 1 ? 'leave' : 'leaves'} in the team.'
-          : null,
+      warning: _joined([
+        if (clashes is int && clashes > 0)
+          'Overlaps $clashes approved '
+              '${clashes == 1 ? 'leave' : 'leaves'} in the team.',
+        if (!canReject) 'To reject this request, use Horilla on the web.',
+      ]),
+      canReject: canReject,
     );
   }
 
