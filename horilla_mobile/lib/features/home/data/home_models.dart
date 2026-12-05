@@ -64,7 +64,9 @@ class GeofenceSite {
     if (latitude == null || longitude == null || radius is! num) return null;
     final name = value['name'];
     return GeofenceSite(
-      name: name is String && name.trim().isNotEmpty ? name.trim() : 'Workplace',
+      name: name is String && name.trim().isNotEmpty
+          ? name.trim()
+          : 'Workplace',
       latitude: latitude,
       longitude: longitude,
       radiusInMeters: radius.toInt(),

@@ -138,7 +138,12 @@ void main() {
       final state = GeofenceState.fromJson({
         'geofences': [
           {'name': 'No radius', 'latitude': 1.0, 'longitude': 2.0},
-          {'name': 'Fine', 'latitude': 1.0, 'longitude': 2.0, 'radius_in_meters': 50},
+          {
+            'name': 'Fine',
+            'latitude': 1.0,
+            'longitude': 2.0,
+            'radius_in_meters': 50,
+          },
           'nonsense',
         ],
         'location_required': true,
@@ -173,8 +178,10 @@ void main() {
 
     test('the address the server sees is kept, whatever the fence says', () {
       expect(
-        GeofenceState.fromJson({'enabled': false, 'client_ip': ' 203.0.113.9 '})
-            .clientIp,
+        GeofenceState.fromJson({
+          'enabled': false,
+          'client_ip': ' 203.0.113.9 ',
+        }).clientIp,
         '203.0.113.9',
       );
       expect(
@@ -206,8 +213,10 @@ void main() {
         isTrue,
       );
       expect(
-        GeofenceState.fromJson({'client_ip': '1.2.3.4', 'on_network': false})
-            .onNetwork,
+        GeofenceState.fromJson({
+          'client_ip': '1.2.3.4',
+          'on_network': false,
+        }).onNetwork,
         isFalse,
       );
       expect(GeofenceState.fromJson({'enabled': false}).onNetwork, isNull);
@@ -276,19 +285,25 @@ void main() {
   group('what the employee is told', () {
     final several = GeofenceState(enabled: true, sites: [_hq, _branch]);
 
-    test('inside one of several: the place is named, the button is live', () async {
-      final result = await prepare(_Here(28.6139, 77.2090), several);
-      expect(result.canSubmit, isTrue);
-      expect(result.fence!.description, startsWith('Inside Branch'));
-    });
+    test(
+      'inside one of several: the place is named, the button is live',
+      () async {
+        final result = await prepare(_Here(28.6139, 77.2090), several);
+        expect(result.canSubmit, isTrue);
+        expect(result.fence!.description, startsWith('Inside Branch'));
+      },
+    );
 
-    test('inside none: the button is off and the nearest place is named', () async {
-      final result = await prepare(_Here(12.9816, 77.5946), several);
-      expect(result.canSubmit, isFalse);
-      expect(result.blockedReason, contains('nearest place'));
-      expect(result.blockedReason, contains('Head Office'));
-      expect(result.blockedReason, contains('clock in'));
-    });
+    test(
+      'inside none: the button is off and the nearest place is named',
+      () async {
+        final result = await prepare(_Here(12.9816, 77.5946), several);
+        expect(result.canSubmit, isFalse);
+        expect(result.blockedReason, contains('nearest place'));
+        expect(result.blockedReason, contains('Head Office'));
+        expect(result.blockedReason, contains('clock in'));
+      },
+    );
 
     test('clocking out says so', () async {
       final result = await prepare(
@@ -312,12 +327,15 @@ void main() {
       expect(result.fence!.description, endsWith('outside the fence'));
     });
 
-    test('a treatment that does not check the location asks for none', () async {
-      const off = GeofenceState(enabled: false, sites: [_hq]);
-      final result = await prepare(_Here(0, 0), off);
-      expect(result.canSubmit, isTrue);
-      expect(result.coordinates, isNull, reason: 'no location is asked for');
-    });
+    test(
+      'a treatment that does not check the location asks for none',
+      () async {
+        const off = GeofenceState(enabled: false, sites: [_hq]);
+        final result = await prepare(_Here(0, 0), off);
+        expect(result.canSubmit, isTrue);
+        expect(result.coordinates, isNull, reason: 'no location is asked for');
+      },
+    );
   });
 
   group('a place that restricts only checking in', () {
@@ -375,28 +393,38 @@ void main() {
       expect(checkOut.coordinates, isNull, reason: 'no location is asked for');
     });
 
-    test('checking out is measured against the places that restrict it', () async {
-      const state = GeofenceState(enabled: true, sites: [openOut, _hq]);
-      final atOpenOut = _Here(28.6139, 77.2090);
-      final result = await prepare(atOpenOut, state, clockingIn: false);
-      expect(result.canSubmit, isFalse, reason: 'Open Out does not count');
-      expect(result.blockedReason, contains('outside your workplace'));
-    });
+    test(
+      'checking out is measured against the places that restrict it',
+      () async {
+        const state = GeofenceState(enabled: true, sites: [openOut, _hq]);
+        final atOpenOut = _Here(28.6139, 77.2090);
+        final result = await prepare(atOpenOut, state, clockingIn: false);
+        expect(result.canSubmit, isFalse, reason: 'Open Out does not count');
+        expect(result.blockedReason, contains('outside your workplace'));
+      },
+    );
   });
 
   group('the fence is read again when the punch screen opens', () {
     final stale = GeofenceState(enabled: true, sites: [_hq]);
 
-    test('a fence switched off since Home loaded asks for no location', () async {
-      final result = await prepare(
-        _Here(19.0760, 72.8777),
-        stale,
-        serverSays: {'enabled': false, 'geofences': <Object>[], 'location_required': false},
-      );
-      expect(result.canSubmit, isTrue);
-      expect(result.coordinates, isNull);
-      expect(result.geofence!.enabled, isFalse);
-    });
+    test(
+      'a fence switched off since Home loaded asks for no location',
+      () async {
+        final result = await prepare(
+          _Here(19.0760, 72.8777),
+          stale,
+          serverSays: {
+            'enabled': false,
+            'geofences': <Object>[],
+            'location_required': false,
+          },
+        );
+        expect(result.canSubmit, isTrue);
+        expect(result.coordinates, isNull);
+        expect(result.geofence!.enabled, isFalse);
+      },
+    );
 
     test('a place added since Home loaded counts at once', () async {
       final result = await prepare(
@@ -404,8 +432,18 @@ void main() {
         stale,
         serverSays: {
           'geofences': [
-            {'name': 'Head Office', 'latitude': 12.9716, 'longitude': 77.5946, 'radius_in_meters': 100},
-            {'name': 'Branch', 'latitude': 28.6139, 'longitude': 77.2090, 'radius_in_meters': 100},
+            {
+              'name': 'Head Office',
+              'latitude': 12.9716,
+              'longitude': 77.5946,
+              'radius_in_meters': 100,
+            },
+            {
+              'name': 'Branch',
+              'latitude': 28.6139,
+              'longitude': 77.2090,
+              'radius_in_meters': 100,
+            },
           ],
           'location_required': true,
         },
