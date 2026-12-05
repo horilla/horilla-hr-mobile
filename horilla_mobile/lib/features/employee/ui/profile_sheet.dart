@@ -48,44 +48,50 @@ class _ProfileSheet extends ConsumerWidget {
           AppSpace.x20,
           AppSpace.x28,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppAvatar.toned(name: person.fullName, size: 66),
-            const SizedBox(height: AppSpace.x14),
-            Text(
-              person.fullName,
-              textAlign: TextAlign.center,
-              style: AppText.appBarTitle.copyWith(fontSize: 18),
-            ),
-            if (person.jobPosition != null) ...[
-              const SizedBox(height: AppSpace.x4),
+        // Full width whatever the content: without the email button (Team
+        // passes no email) the column shrank to its longest line and the
+        // sheet became a narrow card in the middle of the screen.
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppAvatar.toned(name: person.fullName, size: 66),
+              const SizedBox(height: AppSpace.x14),
               Text(
-                person.jobPosition!,
+                person.fullName,
                 textAlign: TextAlign.center,
-                style: AppText.body.copyWith(color: AppColors.ink3),
+                style: AppText.appBarTitle.copyWith(fontSize: 18),
               ),
+              if (person.jobPosition != null) ...[
+                const SizedBox(height: AppSpace.x4),
+                Text(
+                  person.jobPosition!,
+                  textAlign: TextAlign.center,
+                  style: AppText.body.copyWith(color: AppColors.ink3),
+                ),
+              ],
+              if (person.email != null) ...[
+                const SizedBox(height: AppSpace.x16),
+                SelectableText(
+                  person.email!,
+                  textAlign: TextAlign.center,
+                  style: AppText.mono.copyWith(fontSize: 12.5),
+                ),
+                const SizedBox(height: AppSpace.x16),
+                AppButton(
+                  label: 'Copy email',
+                  tone: AppButtonTone.quiet,
+                  icon: Icons.copy_outlined,
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: person.email!));
+                    ref.read(toastProvider.notifier).show('Email copied');
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+                ),
+              ],
             ],
-            if (person.email != null) ...[
-              const SizedBox(height: AppSpace.x16),
-              SelectableText(
-                person.email!,
-                textAlign: TextAlign.center,
-                style: AppText.mono.copyWith(fontSize: 12.5),
-              ),
-              const SizedBox(height: AppSpace.x16),
-              AppButton(
-                label: 'Copy email',
-                tone: AppButtonTone.quiet,
-                icon: Icons.copy_outlined,
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: person.email!));
-                  ref.read(toastProvider.notifier).show('Email copied');
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

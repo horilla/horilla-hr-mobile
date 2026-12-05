@@ -79,12 +79,17 @@ void main() {
         overrides: [sessionProvider.overrideWith(_SignedIn.new)],
       );
       addTearDown(container.dispose);
-      await container.read(lastHostStoreProvider).write('http://localhost:8011');
+      await container
+          .read(lastHostStoreProvider)
+          .write('http://localhost:8011');
 
       await container.read(sessionProvider.notifier).signOut();
 
       expect(container.read(sessionProvider), isNull);
-      expect(await container.read(lastHostStoreProvider).read(), 'http://localhost:8011');
+      expect(
+        await container.read(lastHostStoreProvider).read(),
+        'http://localhost:8011',
+      );
     });
 
     testWidgets('the sign-in screen opens on it instead of the demo', (
@@ -134,7 +139,9 @@ void main() {
       expect(await whoseHome(), 'First Person');
       expect(api.calls, 1, reason: 'cached while the same person is signed in');
 
-      await tester.runAsync(() => container.read(sessionProvider.notifier).signOut());
+      await tester.runAsync(
+        () => container.read(sessionProvider.notifier).signOut(),
+      );
       await tester.pump(); // the frame after the screen has left
       api.name = 'Second Person';
 
