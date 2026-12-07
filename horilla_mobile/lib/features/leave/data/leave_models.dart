@@ -319,7 +319,10 @@ class LeaveForecast {
     required this.shortBy,
     required this.limited,
     this.left,
+    this.leftNow,
     this.resetOn,
+    this.refilledOn,
+    this.report,
   });
 
   final LeaveForecastKind kind;
@@ -347,8 +350,20 @@ class LeaveForecast {
   /// What remains after this leave; negative when short. Null when unlimited.
   final double? left;
 
+  /// What remains straight after the leave comes off today's balance, before
+  /// any reset refills it. Differs from [left] only when [refilledOn] is set.
+  final double? leftNow;
+
   /// The reset the leave is taken after; only for [LeaveForecastKind.okForecast].
   final DateTime? resetOn;
+
+  /// For a leave today's balance covers: the last reset before it ends, which
+  /// refills what is left and which [left] counts. Null when none comes first.
+  final DateTime? refilledOn;
+
+  /// The working behind the verdict. Only HR and managers are sent it, as the
+  /// web shows its forecast table to them alone; null for everyone else.
+  final LeaveForecastReport? report;
 
   /// Null when the answer is missing or unreadable, so the screen can say
   /// nothing rather than something wrong.
@@ -358,6 +373,7 @@ class LeaveForecast {
     final days = _toDouble(value['requested_days']);
     if (kind == null || days == null) return null;
     final reset = value['reset_on'];
+    final refilled = value['refilled_on'];
     return LeaveForecast(
       kind: kind,
       requestedDays: days,
@@ -367,7 +383,137 @@ class LeaveForecast {
       shortBy: _toDouble(value['short_by']) ?? 0,
       limited: value['limit_leave'] != false,
       left: _toDouble(value['left']),
+      leftNow: _toDouble(value['left_now']),
       resetOn: reset is String ? DateTime.tryParse(reset) : null,
+      refilledOn: refilled is String ? DateTime.tryParse(refilled) : null,
+      report: LeaveForecastReport.fromJson(value['report']),
+    );
+  }
+}
+
+/// What a row of the working stands for.
+enum ForecastEvent {
+  /// The balance held today.
+  now('now'),
+
+  /// A reset of the balance.
+  reset('reset'),
+
+  /// Carried-forward days expiring.
+  expiry('expiry');
+
+  const ForecastEvent(this.wire);
+
+  final String wire;
+
+  static ForecastEvent? fromWire(Object? value) {
+    for (final event in values) {
+      if (event.wire == value) return event;
+    }
+    return null;
+  }
+}
+
+/// One row of the working: the balance on a date, right after what happened
+/// that day.
+class ForecastStep {
+  const ForecastStep({
+    required this.date,
+    required this.event,
+    required this.allowance,
+    required this.carryforward,
+    required this.balance,
+    this.dueNow = false,
+    this.scheduled,
+  });
+
+  final DateTime date;
+  final ForecastEvent event;
+
+  /// The days a cycle gives.
+  final double allowance;
+  final double carryforward;
+  final double balance;
+
+  /// A reset whose date has passed and which the scheduler applies at its next
+  /// run, so it is dated today rather than on the day it was missed.
+  final bool dueNow;
+
+  /// The day a late reset was meant for; null when it is on its own date.
+  final DateTime? scheduled;
+
+  static ForecastStep? fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final date = value['date'];
+    final parsed = date is String ? DateTime.tryParse(date) : null;
+    final event = ForecastEvent.fromWire(value['event']);
+    final balance = _toDouble(value['balance']);
+    if (parsed == null || event == null || balance == null) return null;
+    final scheduled = value['scheduled'];
+    final meant = scheduled is String ? DateTime.tryParse(scheduled) : null;
+    return ForecastStep(
+      date: parsed,
+      event: event,
+      allowance: _toDouble(value['allowance']) ?? 0,
+      carryforward: _toDouble(value['carryforward']) ?? 0,
+      balance: balance,
+      dueNow: value['due_now'] == true,
+      scheduled: meant == null || meant == parsed ? null : meant,
+    );
+  }
+}
+
+/// Leave of the same type already asked for or approved, which counts against
+/// the same balance.
+class BookedLeave {
+  const BookedLeave({
+    required this.startDate,
+    required this.endDate,
+    required this.days,
+    required this.status,
+    required this.forecasted,
+  });
+
+  final DateTime startDate;
+  final DateTime endDate;
+  final double days;
+  final LeaveStatus status;
+
+  /// Approved ahead of its cycle, which brought the balance forward.
+  final bool forecasted;
+
+  static BookedLeave? fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final start = value['start_date'];
+    final end = value['end_date'];
+    final startDate = start is String ? DateTime.tryParse(start) : null;
+    if (startDate == null) return null;
+    return BookedLeave(
+      startDate: startDate,
+      endDate: (end is String ? DateTime.tryParse(end) : null) ?? startDate,
+      days: _toDouble(value['days']) ?? 0,
+      status: LeaveStatus.fromWire(value['status']),
+      forecasted: value['forecasted'] == true,
+    );
+  }
+}
+
+/// The computation behind a verdict, as the web's forecast table shows it.
+class LeaveForecastReport {
+  const LeaveForecastReport({required this.steps, required this.booked});
+
+  final List<ForecastStep> steps;
+  final List<BookedLeave> booked;
+
+  static LeaveForecastReport? fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    List<T> list<T>(Object? raw, T? Function(Object?) item) =>
+        raw is List ? raw.map(item).whereType<T>().toList() : <T>[];
+    final steps = list(value['steps'], ForecastStep.fromJson);
+    if (steps.isEmpty) return null;
+    return LeaveForecastReport(
+      steps: steps,
+      booked: list(value['booked'], BookedLeave.fromJson),
     );
   }
 }

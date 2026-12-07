@@ -16,6 +16,7 @@ import '../../../shared/widgets/pressable.dart';
 import '../../../shared/widgets/toast.dart';
 import '../data/leave_api.dart';
 import '../data/leave_models.dart';
+import 'leave_forecast_sheet.dart';
 import 'leave_screen.dart' show formatDays;
 
 /// Screen 6 of the handoff: type, dates, reason, submit.
@@ -262,6 +263,15 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
                   balance: _selected,
                   holidays: holidays,
                   forecast: forecast,
+                  onShowForecast:
+                      application == null || forecast?.value?.report == null
+                      ? null
+                      : () => showLeaveForecast(
+                          context,
+                          forecast: forecast!.value!,
+                          leaveType: _selected?.type.name ?? 'Leave',
+                          range: _rangeOf(application),
+                        ),
                 ),
 
                 const SizedBox(height: AppSpace.x12),
@@ -857,6 +867,7 @@ class _SummaryCard extends StatelessWidget {
     required this.balance,
     required this.holidays,
     this.forecast,
+    this.onShowForecast,
   });
 
   final LeaveApplication? application;
@@ -865,6 +876,9 @@ class _SummaryCard extends StatelessWidget {
 
   /// What the server makes of these dates. Null before any are picked.
   final AsyncValue<LeaveForecast?>? forecast;
+
+  /// Opens the working behind the verdict; null when the server sent none.
+  final VoidCallback? onShowForecast;
 
   @override
   Widget build(BuildContext context) {
@@ -876,6 +890,8 @@ class _SummaryCard extends StatelessWidget {
     final String? after;
     final String note;
     var warn = false;
+    // The leave falls in a later cycle, so approving it brings a reset forward.
+    final forecasted = forecast?.value?.kind == LeaveForecastKind.okForecast;
 
     if (a == null) {
       range = 'No dates yet';
@@ -884,9 +900,7 @@ class _SummaryCard extends StatelessWidget {
       note = 'Pick dates on the calendar to see the estimate.';
     } else {
       final fmt = DateFormat('d MMM');
-      range = a.startDate == a.endDate
-          ? DateFormat('EEE, d MMM').format(a.startDate)
-          : '${fmt.format(a.startDate)} – ${fmt.format(a.endDate)}';
+      range = _rangeOf(a);
       final estimate = a.estimatedDays;
       final verdict = forecast?.value;
       if (verdict != null) {
@@ -936,6 +950,7 @@ class _SummaryCard extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       label:
+          '${forecasted ? 'Forecasted request. ' : ''}'
           '$range. $days.${after == null ? '' : ' Balance after $after.'} '
           '$note',
       excludeSemantics: true,
@@ -948,6 +963,10 @@ class _SummaryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (forecasted) ...[
+              const StatusChip('Forecasted request', tone: StatusTone.warning),
+              const SizedBox(height: AppSpace.x12),
+            ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -1006,11 +1025,58 @@ class _SummaryCard extends StatelessWidget {
                 color: warn ? AppColors.toastAction : AppColors.onDark2,
               ),
             ),
+            if (onShowForecast != null) ...[
+              const SizedBox(height: AppSpace.x8),
+              Semantics(
+                button: true,
+                label: 'See how this is worked out',
+                excludeSemantics: true,
+                child: Pressable(
+                  onTap: onShowForecast,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: kMinHitTarget,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'See the forecast',
+                        style: AppText.meta.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.surface,
+                          decoration: TextDecoration.underline,
+                          decorationColor: AppColors.surface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+/// The dates a request covers, in the summary card's words.
+String _rangeOf(LeaveApplication a) {
+  final fmt = DateFormat('d MMM');
+  return a.startDate == a.endDate
+      ? DateFormat('EEE, d MMM').format(a.startDate)
+      : '${fmt.format(a.startDate)} – ${fmt.format(a.endDate)}';
+}
+
+/// "on 7 Dec 2026", or "that is due now" for a reset whose day has come.
+String _resetWhen(DateTime reset) {
+  final today = DateTime.now();
+  final due = !DateTime(
+    reset.year,
+    reset.month,
+    reset.day,
+  ).isAfter(DateTime(today.year, today.month, today.day));
+  return due ? 'that is due now' : 'on ${DateFormat('d MMM yyyy').format(reset)}';
 }
 
 /// The server's verdict in the summary card's words.
@@ -1056,24 +1122,46 @@ class _SummaryCard extends StatelessWidget {
       );
     case LeaveForecastKind.okForecast:
       final reset = f.resetOn;
-      final when = reset == null
-          ? ''
-          : ' on ${DateFormat('d MMM yyyy').format(reset)}';
+      final today = DateTime.now();
+      // A reset whose date has passed is applied at the next run, so it is
+      // due now rather than on a day to come.
+      final due =
+          reset != null &&
+          !DateTime(
+            reset.year,
+            reset.month,
+            reset.day,
+          ).isAfter(DateTime(today.year, today.month, today.day));
+      final resets = due
+          ? 'Your leave reset is due now, so these dates are taken from the '
+                'new balance of ${count(f.available)}.'
+          : 'These dates fall after your leave resets'
+                '${reset == null ? '' : ' on ${DateFormat('d MMM yyyy').format(reset)}'}'
+                ', so they are taken from the new balance of '
+                '${count(f.available)}.';
       return (
         days: days,
         after: after,
         warn: false,
         note:
-            'Today you have ${count(f.balanceNow)}. These dates fall after '
-            'your leave resets$when, so they are taken from the new balance '
-            'of ${count(f.available)}.$held',
+            'Today you have ${count(f.balanceNow)}. $resets '
+            'Approving it brings that reset forward.$held',
       );
     case LeaveForecastKind.okNow:
+      final refilled = f.refilledOn;
+      final leftNow = f.leftNow;
+      // The leave comes off today's balance; the reset after it refills what
+      // is left, and the balance after is counted once that has happened.
+      final refill = refilled == null || leftNow == null
+          ? ''
+          : ', which leaves ${formatDays(leftNow < 0 ? 0 : leftNow)} for now. '
+                'The balance after counts your leave reset '
+                '${_resetWhen(refilled)}';
       return (
         days: days,
         after: after,
         warn: false,
-        note: 'Taken from your balance as it stands today.$held',
+        note: 'Taken from your balance as it stands today$refill.$held',
       );
   }
 }
