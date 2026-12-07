@@ -23,11 +23,13 @@ class Money {
   }
 
   /// Thousands separators, two decimals only when they carry information.
+  ///
+  /// Rounds to whole cents first; splitting the float and rounding its
+  /// fraction would turn 2999.9999 into "2,999.100".
   static String _grouped(double value) {
-    final negative = value < 0;
-    final abs = value.abs();
-    final whole = abs.truncate();
-    final fraction = abs - whole;
+    final cents = (value.abs() * 100).round();
+    final whole = cents ~/ 100;
+    final fraction = cents % 100;
 
     final digits = whole.toString();
     final buffer = StringBuffer();
@@ -36,19 +38,22 @@ class Money {
       buffer.write(digits[i]);
     }
 
-    final text = fraction > 0.004
-        ? '$buffer.${(fraction * 100).round().toString().padLeft(2, '0')}'
+    final text = fraction > 0
+        ? '$buffer.${fraction.toString().padLeft(2, '0')}'
         : buffer.toString();
-    return negative ? '-$text' : text;
+    return cents > 0 && value < 0 ? '-$text' : text;
   }
 }
 
 /// One line of the earnings or deductions breakdown.
 class PayComponent {
-  const PayComponent({required this.title, required this.amount});
+  const PayComponent({required this.title, required this.amount, this.note});
 
   final String title;
   final double amount;
+
+  /// A short explanation shown under the title, when the line needs one.
+  final String? note;
 
   static PayComponent? fromJson(Object? value) {
     if (value is! Map) return null;
@@ -71,6 +76,9 @@ class PayslipSummary {
     this.paidDays,
     this.unpaidDays,
     this.bankLast4,
+    this.employeeName,
+    this.badgeId,
+    this.department,
   });
 
   final int id;
@@ -80,6 +88,13 @@ class PayslipSummary {
   final double grossPay;
   final double deduction;
   final String? status;
+
+  /// Whose payslip this is. Payroll staff see everyone's, so a row without a
+  /// name cannot be told apart from the next one. Null when the server does
+  /// not say.
+  final String? employeeName;
+  final String? badgeId;
+  final String? department;
 
   /// From `pay_head_data`. Absent when the server did not compute them.
   final double? paidDays;
@@ -111,6 +126,12 @@ class PayslipSummary {
       paidDays: _toDouble(data['paid_days']),
       unpaidDays: _toDouble(data['unpaid_days']),
       bankLast4: _last4(value['bank_account_check_number']),
+      employeeName: _fullName(
+        value['employee_first_name'],
+        value['employee_last_name'],
+      ),
+      badgeId: _text(value['badge_id']),
+      department: _text(value['department_name']),
     );
   }
 
@@ -118,8 +139,8 @@ class PayslipSummary {
   String? get daysLine {
     if (paidDays == null && unpaidDays == null) return null;
     final parts = <String>[
-      if (paidDays != null) 'Paid days ${_days(paidDays!)}',
-      if (unpaidDays != null) 'LOP ${_days(unpaidDays!)}',
+      if (paidDays != null) 'Paid days ${formatDays(paidDays!)}',
+      if (unpaidDays != null) 'LOP ${formatDays(unpaidDays!)}',
     ];
     return parts.join(' · ');
   }
@@ -133,13 +154,37 @@ class PayslipDetail {
     required this.deductions,
     this.basicPay,
     this.contractWage,
+    this.lossOfPay,
+    this.taxableGrossPay,
+    this.partialPayDays,
+    this.leaveDeduction,
+    this.hourly = false,
+    this.lossInBasic = false,
   });
 
   final PayslipSummary summary;
+
+  /// Allowances only. Basic pay is not in this list; it comes as [basicPay].
   final List<PayComponent> earnings;
   final List<PayComponent> deductions;
+
+  /// The basic pay the payslip was calculated on, after loss of pay.
   final double? basicPay;
+
+  /// The contract wage before loss of pay. For an [hourly] contract this is
+  /// the rate per hour, not a basic pay.
   final double? contractWage;
+  final double? lossOfPay;
+  final double? taxableGrossPay;
+  final double? partialPayDays;
+
+  /// Pay cut for days on a partially paid leave type.
+  final double? leaveDeduction;
+  final bool hourly;
+
+  /// Loss of pay is already taken off [basicPay], so the total deductions do
+  /// not include it again.
+  final bool lossInBasic;
 
   static PayslipDetail? fromJson(Object? value) {
     if (value is! Map<String, dynamic>) return null;
@@ -161,8 +206,19 @@ class PayslipDetail {
         ..._components(data['tax_deductions']),
         ..._components(data['net_deductions']),
       ],
-      basicPay: _toDouble(value['basic_pay']),
-      contractWage: _toDouble(value['contract_wage']),
+      basicPay: _toDouble(value['basic_pay']) ?? _toDouble(data['basic_pay']),
+      contractWage:
+          _toDouble(value['contract_wage']) ?? _toDouble(data['contract_wage']),
+      lossOfPay: _toDouble(data['loss_of_pay']),
+      taxableGrossPay: _toDouble(
+        data['taxable_gross_pay'] is Map
+            ? (data['taxable_gross_pay'] as Map)['taxable_gross_pay']
+            : data['taxable_gross_pay'],
+      ),
+      partialPayDays: _toDouble(data['partial_pay_days']),
+      leaveDeduction: _toDouble(data['custom_leave_deduction']),
+      hourly: _text(data['regular_hours_label']) != null,
+      lossInBasic: data['lop_reflected_in_basic'] == true,
     );
   }
 
@@ -170,6 +226,28 @@ class PayslipDetail {
     if (value is! List) return const [];
     return value.map(PayComponent.fromJson).whereType<PayComponent>().toList();
   }
+}
+
+/// One page of the payslip list, and whether the server has more after it.
+class PayslipPage {
+  const PayslipPage({required this.items, required this.hasMore, this.total});
+
+  final List<PayslipSummary> items;
+  final bool hasMore;
+
+  /// How many payslips match in all, when the server says.
+  final int? total;
+}
+
+String? _text(Object? value) {
+  if (value is! String) return null;
+  final text = value.trim();
+  return text.isEmpty ? null : text;
+}
+
+String? _fullName(Object? first, Object? last) {
+  final name = [_text(first), _text(last)].whereType<String>().join(' ');
+  return name.isEmpty ? null : name;
 }
 
 /// Last four digits of an account number. Anything shorter is not a mask.
@@ -180,7 +258,8 @@ String? _last4(Object? value) {
   return digits.substring(digits.length - 4);
 }
 
-String _days(double value) =>
+/// "21" for whole days, "10.5" for a half day.
+String formatDays(double value) =>
     value == value.roundToDouble() ? value.round().toString() : '$value';
 
 double? _toDouble(Object? value) => switch (value) {

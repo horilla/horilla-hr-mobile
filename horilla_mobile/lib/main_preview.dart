@@ -175,8 +175,18 @@ final _samplePayslips = [
       grossPay: 102000.0 - i * 1500,
       deduction: 15580.0,
       status: 'paid',
+      employeeName: 'Priya Raman',
+      badgeId: 'PEP0012',
+      department: 'Finance',
     ),
 ];
+
+/// The payslip list, fixed to the samples so the preview never calls a server.
+class _PreviewPayslips extends PayslipsController {
+  @override
+  Future<PayslipList> build() async =>
+      PayslipList(items: _samplePayslips, hasMore: false);
+}
 
 final _sampleRequests = RequestInbox(
   requests: [
@@ -305,7 +315,7 @@ final List<Override> previewOverrides = [
   assetCategoryOptionsProvider.overrideWith(
     (ref) async => _sampleAssetCategories,
   ),
-  payslipsProvider.overrideWith((ref) async => _samplePayslips),
+  payslipsProvider.overrideWith(_PreviewPayslips.new),
   payslipProvider.overrideWith(
     (ref, id) async => PayslipDetail(
       summary: _samplePayslips.firstWhere(
@@ -313,7 +323,6 @@ final List<Override> previewOverrides = [
         orElse: () => _samplePayslips.first,
       ),
       earnings: const [
-        PayComponent(title: 'Basic', amount: 60000),
         PayComponent(title: 'House rent allowance', amount: 24000),
         PayComponent(title: 'Travel allowance', amount: 18000),
       ],
@@ -323,6 +332,9 @@ final List<Override> previewOverrides = [
         PayComponent(title: 'Income tax', amount: 8180),
       ],
       basicPay: 60000,
+      contractWage: 60000,
+      lossOfPay: 0,
+      taxableGrossPay: 102000,
     ),
   ),
   approvalsApiProvider.overrideWithValue(_PreviewApprovalsApi()),

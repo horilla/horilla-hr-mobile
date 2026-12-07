@@ -41,6 +41,7 @@ void resetUserData(Ref ref) {
   ref.invalidate(directorySearchProvider);
   ref.invalidate(personalInfoProvider);
   ref.invalidate(payslipsProvider);
+  ref.invalidate(payslipSearchProvider);
   ref.invalidate(payslipProvider);
   ref.invalidate(teamTodayProvider);
 }

@@ -33,6 +33,18 @@ void main() {
       expect(const Money(-1500).formatted, '-1,500');
     });
 
+    test('unrounded server floats round to cents', () {
+      // pay_head_data holds raw floats such as 3333.3333333333335.
+      expect(const Money(3333.3333333333335).formatted, '3,333.33');
+      expect(const Money(21666.666666666668).formatted, '21,666.67');
+    });
+
+    test('a fraction that rounds up carries into the whole part', () {
+      expect(const Money(2999.9999).formatted, '3,000');
+      expect(const Money(100.996).formatted, '101');
+      expect(const Money(-0.001).formatted, '0');
+    });
+
     test('the symbol is used when the server provides one', () {
       expect(const Money(86420, symbol: r'$').formatted, r'$86,420');
       expect(const Money(86420, symbol: '₹').formatted, '₹86,420');
@@ -168,6 +180,41 @@ void main() {
       expect(summary.daysLine, isNull);
     });
 
+    test('the employee comes from the payload: name, badge and department', () {
+      final summary = PayslipSummary.fromJson(
+        body()
+          ..['employee_first_name'] = 'Priya'
+          ..['employee_last_name'] = 'Raman'
+          ..['badge_id'] = 'PEP001'
+          ..['department_name'] = 'Finance',
+      )!;
+
+      expect(summary.employeeName, 'Priya Raman');
+      expect(summary.badgeId, 'PEP001');
+      expect(summary.department, 'Finance');
+    });
+
+    test('a name with only one part is still a name', () {
+      final summary = PayslipSummary.fromJson(
+        body()
+          ..['employee_first_name'] = 'Priya'
+          ..['employee_last_name'] = '',
+      )!;
+      expect(summary.employeeName, 'Priya');
+    });
+
+    test('no employee in the payload leaves the fields empty', () {
+      final summary = PayslipSummary.fromJson(
+        body()
+          ..['employee_first_name'] = ' '
+          ..['badge_id'] = null,
+      )!;
+
+      expect(summary.employeeName, isNull);
+      expect(summary.badgeId, isNull);
+      expect(summary.department, isNull);
+    });
+
     test('tax and net deduction buckets are part of the one list', () {
       final detail = PayslipDetail.fromJson(
         body(
@@ -183,6 +230,56 @@ void main() {
       )!;
 
       expect(detail.deductions.map((d) => d.title), ['Federal tax', 'Loan']);
+    });
+
+    test('basic pay, loss of pay and the pay workings come from the payload', () {
+      final detail = PayslipDetail.fromJson(
+        body(
+          payHead: {
+            'contract_wage': 70000.0,
+            'loss_of_pay': 3333.33,
+            'taxable_gross_pay': 19291.67,
+            'partial_pay_days': 2,
+            'custom_leave_deduction': 150.0,
+            'lop_reflected_in_basic': true,
+          },
+        ),
+      )!;
+
+      expect(detail.basicPay, 60000.0, reason: 'the payslip field wins');
+      expect(detail.contractWage, 70000.0, reason: 'falls back to pay_head_data');
+      expect(detail.lossOfPay, 3333.33);
+      expect(detail.taxableGrossPay, 19291.67);
+      expect(detail.partialPayDays, 2);
+      expect(detail.leaveDeduction, 150.0);
+      expect(detail.lossInBasic, isTrue);
+    });
+
+    test('taxable gross pay may arrive wrapped in a map', () {
+      final detail = PayslipDetail.fromJson(
+        body(
+          payHead: {
+            'taxable_gross_pay': {'taxable_gross_pay': 35848.5},
+          },
+        ),
+      )!;
+      expect(detail.taxableGrossPay, 35848.5);
+    });
+
+    test('an hourly contract is told apart by its regular hours label', () {
+      bool hourly(Object? label) => PayslipDetail.fromJson(
+        body(payHead: {'regular_hours_label': label}),
+      )!.hourly;
+
+      expect(hourly('160h 0m'), isTrue);
+      expect(hourly(null), isFalse);
+      expect(hourly(' '), isFalse);
+    });
+
+    test('loss of pay the server did not send stays unknown, not zero', () {
+      final detail = PayslipDetail.fromJson(body(payHead: {'paid_days': 20}))!;
+      expect(detail.lossOfPay, isNull);
+      expect(detail.lossInBasic, isFalse);
     });
 
     test('a malformed component is skipped, not rendered blank', () {
