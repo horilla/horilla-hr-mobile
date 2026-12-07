@@ -64,6 +64,27 @@ class LeaveApi {
     }
   }
 
+  /// How the server would judge this leave: from the balance held today or,
+  /// when that falls short, from the balance after a reset before its last
+  /// day (a forecasted request).
+  ///
+  /// Null when the server cannot say -- an older server without the endpoint,
+  /// or a leave type not assigned -- so the form falls back to its own
+  /// estimate. An ended session still ends the screen.
+  Future<LeaveForecast?> fetchForecast(LeaveForecastQuery query) async {
+    try {
+      final response = await _dio.get<dynamic>(
+        '/leave/forecast/',
+        queryParameters: query.toParams(),
+      );
+      return LeaveForecast.fromJson(response.data);
+    } on DioException catch (e) {
+      final failure = e.error;
+      if (failure is ApiUnauthenticated) throw failure;
+      return null;
+    }
+  }
+
   /// Books the leave. Returns the new request's id, for Undo; null if the
   /// server did not say.
   Future<int?> apply(LeaveApplication application, int employeeId) async {
@@ -127,3 +148,10 @@ final leaveApiProvider = Provider<LeaveApi>(
 final leaveOverviewProvider = FutureProvider<LeaveOverview>((ref) {
   return ref.watch(leaveApiProvider).fetchOverview();
 });
+
+/// The verdict for one leave. Dropped when the form stops watching it: a
+/// balance moves with every approval, so an old answer is not reused.
+final leaveForecastProvider = FutureProvider.autoDispose
+    .family<LeaveForecast?, LeaveForecastQuery>((ref, query) {
+      return ref.watch(leaveApiProvider).fetchForecast(query);
+    });

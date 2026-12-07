@@ -171,6 +171,11 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
     _selected ??= balances.isEmpty ? null : balances.first;
     final application = _application;
     final single = _start != null && (_end == null || _end == _start);
+    // The server's verdict on these dates: a leave past the next reset is
+    // judged by the balance after it, not by what is held today.
+    final forecast = application == null
+        ? null
+        : ref.watch(leaveForecastProvider(application.forecastQuery));
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -256,6 +261,7 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
                   application: application,
                   balance: _selected,
                   holidays: holidays,
+                  forecast: forecast,
                 ),
 
                 const SizedBox(height: AppSpace.x12),
@@ -850,11 +856,15 @@ class _SummaryCard extends StatelessWidget {
     required this.application,
     required this.balance,
     required this.holidays,
+    this.forecast,
   });
 
   final LeaveApplication? application;
   final LeaveBalance? balance;
   final List<Holiday> holidays;
+
+  /// What the server makes of these dates. Null before any are picked.
+  final AsyncValue<LeaveForecast?>? forecast;
 
   @override
   Widget build(BuildContext context) {
@@ -878,30 +888,48 @@ class _SummaryCard extends StatelessWidget {
           ? DateFormat('EEE, d MMM').format(a.startDate)
           : '${fmt.format(a.startDate)} – ${fmt.format(a.endDate)}';
       final estimate = a.estimatedDays;
-      days =
-          'About ${formatDays(estimate)} '
-          '${estimate == 1 ? 'day' : 'days'}';
-      final left = b == null ? null : b.totalDays - estimate;
-      after = left == null ? null : formatDays(left < 0 ? 0 : left);
-      final crossed = [
-        for (final h in holidays)
-          if (!h.startDate.isBefore(a.startDate) &&
-              !h.startDate.isAfter(a.endDate))
-            '${h.name} (${fmt.format(h.startDate)})',
-      ];
-      if (left != null && left < 0) {
-        warn = true;
-        note =
-            'More than your ${formatDays(b!.totalDays)}-day balance — '
-            'the server may refuse it.';
-      } else if (crossed.isNotEmpty) {
-        note =
-            '${crossed.join(' and ')} falls in this range — your leave '
-            'policy decides whether it counts.';
+      final verdict = forecast?.value;
+      if (verdict != null) {
+        // The server's own figures: its day count, and the balance of the
+        // dates asked for, which differs from today's after a reset.
+        final said = _verdictSummary(verdict);
+        days = said.days;
+        after = said.after;
+        note = said.note;
+        warn = said.warn;
       } else {
-        note =
-            'Weekends and holidays are counted by your company\'s '
-            'policy; the server confirms the final number.';
+        days =
+            'About ${formatDays(estimate)} '
+            '${estimate == 1 ? 'day' : 'days'}';
+        final left = b == null ? null : b.totalDays - estimate;
+        final crossed = [
+          for (final h in holidays)
+            if (!h.startDate.isBefore(a.startDate) &&
+                !h.startDate.isAfter(a.endDate))
+              '${h.name} (${fmt.format(h.startDate)})',
+        ];
+        if (forecast?.isLoading == true) {
+          after = null;
+          note = 'Checking your balance on these dates…';
+        } else {
+          // No answer from the server (an older one, or it failed): the
+          // form's own estimate against today's balance.
+          after = left == null ? null : formatDays(left < 0 ? 0 : left);
+          if (left != null && left < 0) {
+            warn = true;
+            note =
+                'More than your ${formatDays(b!.totalDays)}-day balance — '
+                'the server may refuse it.';
+          } else if (crossed.isNotEmpty) {
+            note =
+                '${crossed.join(' and ')} falls in this range — your leave '
+                'policy decides whether it counts.';
+          } else {
+            note =
+                'Weekends and holidays are counted by your company\'s '
+                'policy; the server confirms the final number.';
+          }
+        }
       }
     }
 
@@ -982,6 +1010,71 @@ class _SummaryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The server's verdict in the summary card's words.
+({String days, String? after, String note, bool warn}) _verdictSummary(
+  LeaveForecast f,
+) {
+  String count(double n) => '${formatDays(n)} ${n == 1 ? 'day' : 'days'}';
+  final held = f.pending > 0
+      ? ' Requests waiting for approval already hold ${count(f.pending)}.'
+      : '';
+
+  if (f.requestedDays <= 0) {
+    return (
+      days: '0 days',
+      after: null,
+      warn: true,
+      note:
+          'These dates give 0 leave days for this leave type, so the '
+          'request cannot be submitted.',
+    );
+  }
+  final days = count(f.requestedDays);
+  if (!f.limited) {
+    return (
+      days: days,
+      after: null,
+      warn: false,
+      note: 'This leave type has no day limit.',
+    );
+  }
+  final left = f.left ?? 0;
+  final after = formatDays(left < 0 ? 0 : left);
+  switch (f.kind) {
+    case LeaveForecastKind.short:
+      final free = f.available - f.pending;
+      return (
+        days: days,
+        after: after,
+        warn: true,
+        note:
+            'Short by ${count(f.shortBy)}. You have '
+            '${count(free < 0 ? 0 : free)} available on these dates.$held',
+      );
+    case LeaveForecastKind.okForecast:
+      final reset = f.resetOn;
+      final when = reset == null
+          ? ''
+          : ' on ${DateFormat('d MMM yyyy').format(reset)}';
+      return (
+        days: days,
+        after: after,
+        warn: false,
+        note:
+            'Today you have ${count(f.balanceNow)}. These dates fall after '
+            'your leave resets$when, so they are taken from the new balance '
+            'of ${count(f.available)}.$held',
+      );
+    case LeaveForecastKind.okNow:
+      return (
+        days: days,
+        after: after,
+        warn: false,
+        note: 'Taken from your balance as it stands today.$held',
+      );
   }
 }
 

@@ -227,10 +227,149 @@ class LeaveApplication {
     'description': reason,
   };
 
+  /// What to ask the server to judge this leave by.
+  LeaveForecastQuery get forecastQuery => LeaveForecastQuery(
+    leaveTypeId: leaveTypeId,
+    startDate: _date(startDate),
+    endDate: _date(endDate),
+    startBreakdown: startBreakdown,
+    endBreakdown: endBreakdown,
+  );
+
   static String _date(DateTime value) =>
       '${value.year.toString().padLeft(4, '0')}-'
       '${value.month.toString().padLeft(2, '0')}-'
       '${value.day.toString().padLeft(2, '0')}';
+}
+
+/// A leave to be judged, as the server's forecast takes it. Equal queries are
+/// the same question, which is what lets a provider cache by it.
+class LeaveForecastQuery {
+  const LeaveForecastQuery({
+    required this.leaveTypeId,
+    required this.startDate,
+    required this.endDate,
+    required this.startBreakdown,
+    required this.endBreakdown,
+  });
+
+  final int leaveTypeId;
+
+  /// `YYYY-MM-DD`.
+  final String startDate;
+  final String endDate;
+  final LeaveBreakdown startBreakdown;
+  final LeaveBreakdown endBreakdown;
+
+  Map<String, String> toParams() => {
+    'leave_type_id': '$leaveTypeId',
+    'start_date': startDate,
+    'end_date': endDate,
+    'start_date_breakdown': startBreakdown.wire,
+    'end_date_breakdown': endBreakdown.wire,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is LeaveForecastQuery &&
+      other.leaveTypeId == leaveTypeId &&
+      other.startDate == startDate &&
+      other.endDate == endDate &&
+      other.startBreakdown == startBreakdown &&
+      other.endBreakdown == endBreakdown;
+
+  @override
+  int get hashCode =>
+      Object.hash(leaveTypeId, startDate, endDate, startBreakdown, endBreakdown);
+}
+
+/// Where a leave lands against the balance.
+enum LeaveForecastKind {
+  /// Fits the balance held today.
+  okNow('ok_now'),
+
+  /// Falls short today but fits the balance after a reset that comes before
+  /// its last day: it is taken from that later cycle, and approving it brings
+  /// the balance forward to that reset.
+  okForecast('ok_forecast'),
+
+  /// Does not fit, even after the resets on the way.
+  short('short');
+
+  const LeaveForecastKind(this.wire);
+
+  final String wire;
+
+  static LeaveForecastKind? fromWire(Object? value) {
+    for (final kind in values) {
+      if (kind.wire == value) return kind;
+    }
+    return null;
+  }
+}
+
+/// The server's verdict on one leave: the same one the request gets.
+class LeaveForecast {
+  const LeaveForecast({
+    required this.kind,
+    required this.requestedDays,
+    required this.balanceNow,
+    required this.available,
+    required this.pending,
+    required this.shortBy,
+    required this.limited,
+    this.left,
+    this.resetOn,
+  });
+
+  final LeaveForecastKind kind;
+
+  /// Days the leave takes, after the weekends and holidays the leave type
+  /// leaves out. The server's figure, not the form's estimate.
+  final double requestedDays;
+
+  /// What is held today.
+  final double balanceNow;
+
+  /// What is held on those dates, before waiting requests and this one come
+  /// off. Differs from [balanceNow] only when a reset comes first.
+  final double available;
+
+  /// Days held by the person's other requests still waiting for a decision,
+  /// in the same cycle.
+  final double pending;
+
+  final double shortBy;
+
+  /// False for a leave type with no day limit; there is nothing to run short of.
+  final bool limited;
+
+  /// What remains after this leave; negative when short. Null when unlimited.
+  final double? left;
+
+  /// The reset the leave is taken after; only for [LeaveForecastKind.okForecast].
+  final DateTime? resetOn;
+
+  /// Null when the answer is missing or unreadable, so the screen can say
+  /// nothing rather than something wrong.
+  static LeaveForecast? fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final kind = LeaveForecastKind.fromWire(value['kind']);
+    final days = _toDouble(value['requested_days']);
+    if (kind == null || days == null) return null;
+    final reset = value['reset_on'];
+    return LeaveForecast(
+      kind: kind,
+      requestedDays: days,
+      balanceNow: _toDouble(value['balance_now']) ?? 0,
+      available: _toDouble(value['available']) ?? 0,
+      pending: _toDouble(value['pending']) ?? 0,
+      shortBy: _toDouble(value['short_by']) ?? 0,
+      limited: value['limit_leave'] != false,
+      left: _toDouble(value['left']),
+      resetOn: reset is String ? DateTime.tryParse(reset) : null,
+    );
+  }
 }
 
 double? _toDouble(Object? value) => switch (value) {
