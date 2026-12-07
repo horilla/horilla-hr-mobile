@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/fresh_data.dart';
 import '../../../core/scope.dart';
 import '../../../shared/widgets/app_bottom_nav.dart';
 
@@ -14,7 +16,7 @@ import '../../../shared/widgets/app_bottom_nav.dart';
 /// Which tabs exist comes from [Modules]. A branch for a switched-off module
 /// is still registered in the router -- keeping branch indices stable -- but
 /// has no tab, so there is no way into it.
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
@@ -40,11 +42,54 @@ class AppShell extends StatelessWidget {
   ];
 
   @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
+  DateTime? _leftAt;
+
+  StatefulNavigationShell get _shell => widget.navigationShell;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _leftAt ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final left = _leftAt;
+      _leftAt = null;
+      if (left != null && DateTime.now().difference(left) >= staleAfter) {
+        refreshAll(ref);
+      }
+    }
+  }
+
+  /// Opening a tab shows what the server holds now, however recently it was
+  /// last loaded: leave approved or a request decided on the web would
+  /// otherwise sit out the old numbers until a manual reload. The data already
+  /// on screen stays until the new copy arrives, and a tab not opened before
+  /// has nothing cached, so its first visit is simply its first load.
+  void _opened(int branch) => refreshTab(ref, branch);
+
+  @override
   Widget build(BuildContext context) {
-    final visible = visibleBranchIndices;
+    final visible = AppShell.visibleBranchIndices;
 
     return Scaffold(
-      body: navigationShell,
+      body: _shell,
       bottomNavigationBar: AppBottomNav(
         // The bar counts its own tabs; the shell counts all branches. Mapping
         // between the two here is what lets a module be switched off without
@@ -52,15 +97,16 @@ class AppShell extends StatelessWidget {
         // -1 when the screen lives on a branch with no tab (payslips, while
         // the Requests tab is still off). Clamping that to 0 would light
         // Home while the person is looking at a payslip.
-        currentIndex: visible.indexOf(navigationShell.currentIndex),
-        items: visibleItems,
+        currentIndex: visible.indexOf(_shell.currentIndex),
+        items: AppShell.visibleItems,
         onSelected: (tabIndex) {
           final branchIndex = visible[tabIndex];
-          navigationShell.goBranch(
+          _opened(branchIndex);
+          _shell.goBranch(
             branchIndex,
             // Tapping the tab you are on returns to its root, which is what
             // every other app does.
-            initialLocation: branchIndex == navigationShell.currentIndex,
+            initialLocation: branchIndex == _shell.currentIndex,
           );
         },
       ),

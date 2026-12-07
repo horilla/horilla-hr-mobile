@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/fresh_data.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_primitives.dart';
@@ -12,8 +13,19 @@ import '../data/notification_models.dart';
 import '../data/notifications_api.dart';
 import '../../../shared/widgets/app_top_bar.dart';
 
-class NotificationsScreen extends ConsumerWidget {
+class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
+
+  /// Opening it again shows what has arrived since.
+  @override
+  Widget build(BuildContext context) => RefreshOnOpen(
+    providers: [notificationInboxProvider],
+    child: const _NotificationsView(),
+  );
+}
+
+class _NotificationsView extends ConsumerWidget {
+  const _NotificationsView();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

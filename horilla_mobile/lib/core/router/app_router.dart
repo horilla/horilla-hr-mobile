@@ -29,6 +29,7 @@ import '../../features/facedetection/ui/face_presence_gate.dart';
 import '../../features/home/data/home_models.dart';
 import '../../features/home/ui/home_screen.dart';
 import '../../features/punch/ui/punch_screen.dart';
+import '../../features/leave/data/leave_api.dart' show leaveOverviewProvider;
 import '../../features/leave/ui/leave_allocation_screen.dart';
 import '../../features/leave/ui/leave_apply_screen.dart';
 import '../../features/leave/ui/leave_screen.dart';
@@ -41,6 +42,7 @@ import '../../features/requests/ui/requests_screen.dart';
 import '../../features/requests/ui/shift_request_screen.dart';
 import '../../features/shell/ui/app_shell.dart';
 import '../../features/team/ui/team_screen.dart';
+import '../fresh_data.dart';
 import '../scope.dart';
 import '../../shared/widgets/not_in_this_build_screen.dart';
 
@@ -161,14 +163,21 @@ GoRouter buildRouter({
                     routes: [
                       // Inside the Time branch, so applying for leave keeps
                       // the Time tab lit -- the handoff's group rule.
+                      // Both show the balances, and are reached from Home and
+                      // the Requests menu as well, so each reloads them.
                       GoRoute(
                         path: 'apply',
-                        builder: (context, state) => const LeaveApplyScreen(),
+                        builder: (context, state) => RefreshOnOpen(
+                          providers: [leaveOverviewProvider],
+                          child: const LeaveApplyScreen(),
+                        ),
                       ),
                       GoRoute(
                         path: 'allocation',
-                        builder: (context, state) =>
-                            const LeaveAllocationScreen(),
+                        builder: (context, state) => RefreshOnOpen(
+                          providers: [leaveOverviewProvider],
+                          child: const LeaveAllocationScreen(),
+                        ),
                       ),
                     ],
                   ),

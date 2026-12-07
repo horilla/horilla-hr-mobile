@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/fresh_data.dart';
 import '../../../core/scope.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_button.dart';
@@ -16,8 +17,19 @@ import '../../../shared/widgets/error_state_card.dart';
 import '../data/leave_api.dart';
 import '../data/leave_models.dart';
 
-class LeaveScreen extends ConsumerWidget {
+class LeaveScreen extends StatelessWidget {
   const LeaveScreen({super.key});
+
+  /// Opening it again shows requests and balances as they are now.
+  @override
+  Widget build(BuildContext context) => RefreshOnOpen(
+    providers: [leaveOverviewProvider],
+    child: const _LeaveView(),
+  );
+}
+
+class _LeaveView extends ConsumerWidget {
+  const _LeaveView();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
