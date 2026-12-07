@@ -119,6 +119,75 @@ void main() {
     });
   });
 
+  // Requesting a correction without changing anything used to replace the
+  // day's worked hours: 00:37 became 00:00 on an open day, and a closed day
+  // lost the break time the server had already taken off.
+  group('what is not changed is carried back as it was', () {
+    AttendanceCorrection day({
+      String clockIn = '14:41:00',
+      String? clockOut,
+      String? currentClockIn = '14:41:00',
+      String? currentClockOut,
+      String? currentWorkedHour = '00:37',
+    }) => AttendanceCorrection(
+      attendanceId: 11,
+      employeeId: 42,
+      attendanceDate: DateTime(2026, 12, 5),
+      clockIn: clockIn,
+      clockOut: clockOut,
+      reason: 'kd',
+      currentClockIn: currentClockIn,
+      currentClockOut: currentClockOut,
+      currentWorkedHour: currentWorkedHour,
+    );
+
+    test('an open day left as it is keeps the hours worked so far', () {
+      expect(day().toJson()['attendance_worked_hour'], '00:37');
+    });
+
+    test('a closed day left as it is keeps the server\'s own figure', () {
+      // 09:00 to 18:00 is nine hours; the server counted 08:30 after breaks.
+      final json = day(
+        clockIn: '09:00',
+        clockOut: '18:00',
+        currentClockIn: '09:00:00',
+        currentClockOut: '18:00:00',
+        currentWorkedHour: '08:30',
+      ).toJson();
+      expect(json['attendance_worked_hour'], '08:30');
+    });
+
+    test('seconds do not count as a change', () {
+      expect(
+        day(clockIn: '14:41', currentClockIn: '14:41:59').toJson(),
+        containsPair('attendance_worked_hour', '00:37'),
+      );
+    });
+
+    test('a changed finish time is worked out again', () {
+      final json = day(
+        clockIn: '09:00',
+        clockOut: '17:00',
+        currentClockIn: '09:00',
+        currentClockOut: '18:00',
+        currentWorkedHour: '08:30',
+      ).toJson();
+      expect(json['attendance_worked_hour'], '08:00');
+    });
+
+    test('an open day with a new start keeps its hours, as none can be worked out',
+        () {
+      final json = day(clockIn: '14:00').toJson();
+      expect(json['attendance_worked_hour'], '00:37');
+      expect(json.containsKey('attendance_clock_out'), isFalse);
+    });
+
+    test('with nothing known about the day an open one is 00:00', () {
+      final json = day(currentWorkedHour: null).toJson();
+      expect(json['attendance_worked_hour'], '00:00');
+    });
+  });
+
   group('overnight shifts', () {
     test('a normal day clocks out on the same date', () {
       final json = correction(clockIn: '09:00', clockOut: '18:00').toJson();

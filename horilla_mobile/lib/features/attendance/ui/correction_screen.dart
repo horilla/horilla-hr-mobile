@@ -92,6 +92,11 @@ class _CorrectionScreenState extends ConsumerState<CorrectionScreen> {
       minimumHour: _original?['minimum_hour'] is String
           ? _original!['minimum_hour'] as String
           : widget.day.minimumHour,
+      currentClockIn: widget.day.clockIn,
+      currentClockOut: widget.day.clockOut,
+      currentWorkedHour: _original?['attendance_worked_hour'] is String
+          ? _original!['attendance_worked_hour'] as String
+          : widget.day.workedHour,
     );
 
     if (correction.clockIn.isEmpty) {

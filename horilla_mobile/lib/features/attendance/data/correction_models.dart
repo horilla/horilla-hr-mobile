@@ -25,6 +25,9 @@ class AttendanceCorrection {
     this.shiftId,
     this.workTypeId,
     this.minimumHour,
+    this.currentClockIn,
+    this.currentClockOut,
+    this.currentWorkedHour,
   });
 
   final int attendanceId;
@@ -42,6 +45,12 @@ class AttendanceCorrection {
   /// The day's existing `minimum_hour`. The server's form requires it (and
   /// `attendance_worked_hour`) and rejects the correction without them.
   final String? minimumHour;
+
+  /// The day as it stands now, so the request can tell what was changed and
+  /// leave the rest as it is.
+  final String? currentClockIn;
+  final String? currentClockOut;
+  final String? currentWorkedHour;
 
   bool get isValid => clockIn.isNotEmpty && reason.trim().isNotEmpty;
 
@@ -74,15 +83,33 @@ class AttendanceCorrection {
         : attendanceDate;
   }
 
-  /// `HH:MM` between clock-in and clock-out, overnight-aware; `00:00` while
-  /// the day has no clock-out.
+  /// `HH:MM` between clock-in and clock-out, overnight-aware.
+  ///
+  /// The day's own hours stand when the times are unchanged, or when there is
+  /// no clock-out to work them from: sending `00:00` for an open day, or the
+  /// gross span for a closed one, would replace what the server counted.
   String get workedHour {
+    final kept = currentWorkedHour;
+    final hasKept = kept != null && kept.isNotEmpty;
+    if (hasKept &&
+        _sameTime(clockIn, currentClockIn) &&
+        _sameTime(clockOut, currentClockOut)) {
+      return kept;
+    }
     final out = clockOut;
-    if (out == null || out.isEmpty) return '00:00';
+    if (out == null || out.isEmpty) return hasKept ? kept : '00:00';
     var span = _minutes(out) - _minutes(clockIn);
     if (span < 0) span += 24 * 60;
     return '${(span ~/ 60).toString().padLeft(2, '0')}:'
         '${(span % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// Same minute on the clock; seconds are not compared, and two empty times
+  /// are the same.
+  static bool _sameTime(String? a, String? b) {
+    final noA = a == null || a.isEmpty, noB = b == null || b.isEmpty;
+    if (noA || noB) return noA && noB;
+    return _minutes(a) == _minutes(b);
   }
 
   static int _minutes(String time) {
