@@ -4,12 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/attachment.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_primitives.dart';
 import '../../../shared/widgets/app_top_bar.dart';
+import '../../../shared/widgets/attachment_field.dart';
 import '../../../shared/widgets/pressable.dart';
 import '../../../shared/widgets/toast.dart';
 import '../data/leave_api.dart';
@@ -30,6 +32,9 @@ class LeaveApplyScreen extends ConsumerStatefulWidget {
 }
 
 class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
+  static const _needsDocument =
+      'This leave type needs a document. Attach one and try again.';
+
   final _reason = TextEditingController();
 
   LeaveBalance? _selected;
@@ -38,9 +43,12 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
   LeaveBreakdown _startBreakdown = LeaveBreakdown.fullDay;
   LeaveBreakdown _endBreakdown = LeaveBreakdown.fullDay;
 
+  PickedAttachment? _attachment;
+
   bool _busy = false;
   String? _error;
   String? _reasonError;
+  String? _attachmentError;
 
   @override
   void dispose() {
@@ -62,6 +70,7 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
       // A single day has one part; the end mirrors it.
       endBreakdown: single ? _startBreakdown : _endBreakdown,
       reason: _reason.text.trim(),
+      attachment: _attachment,
     );
   }
 
@@ -87,6 +96,7 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
     setState(() {
       _error = null;
       _reasonError = null;
+      _attachmentError = null;
     });
 
     if (_selected == null) {
@@ -99,6 +109,10 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
     }
     if (application.reason.isEmpty) {
       setState(() => _reasonError = 'Give a reason for your request.');
+      return;
+    }
+    if (_selected!.type.requiresAttachment == true && _attachment == null) {
+      setState(() => _attachmentError = _needsDocument);
       return;
     }
     if (session == null) return;
@@ -130,7 +144,16 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
       setState(() {
         if (failure is ApiValidation) {
           _reasonError = failure.forField('description');
-          _error = _reasonError == null ? failure.message : null;
+          final attachment = failure.forField('attachment');
+          // The server's "This field is required." says nothing useful here.
+          _attachmentError = attachment == null
+              ? null
+              : (attachment == 'This field is required.'
+                    ? _needsDocument
+                    : attachment);
+          _error = _reasonError == null && _attachmentError == null
+              ? failure.message
+              : null;
         } else {
           _error = failure.message;
         }
@@ -173,7 +196,10 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
                 _TypeGrid(
                   balances: balances,
                   selected: _selected,
-                  onSelect: (b) => setState(() => _selected = b),
+                  onSelect: (b) => setState(() {
+                    _selected = b;
+                    _attachmentError = null;
+                  }),
                 ),
 
                 const SizedBox(height: AppSpace.x20),
@@ -263,6 +289,17 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
                     style: AppText.meta.copyWith(color: AppColors.danger),
                   ),
                 ],
+
+                const SizedBox(height: AppSpace.x12),
+                AttachmentField(
+                  file: _attachment,
+                  required: _selected?.type.requiresAttachment == true,
+                  error: _attachmentError,
+                  onChanged: (file) => setState(() {
+                    _attachment = file;
+                    _attachmentError = null;
+                  }),
+                ),
 
                 const SizedBox(height: AppSpace.x20),
                 AppButton(

@@ -11,6 +11,8 @@
 /// to render and one place to look when a status reads wrong.
 library;
 
+import '../../../core/api/attachment.dart';
+
 enum RequestKind {
   shift('Shift change'),
   workType('Work type'),
@@ -43,6 +45,7 @@ class WorkRequest {
     required this.title,
     required this.state,
     this.date,
+    this.createdAt,
     this.detail,
   });
 
@@ -51,7 +54,22 @@ class WorkRequest {
   final String title;
   final RequestState state;
   final DateTime? date;
+
+  /// When the request was raised; what the list is ordered by.
+  final DateTime? createdAt;
   final String? detail;
+
+  /// Newest raised first. A row with no creation time falls back to its own
+  /// date, and one with neither goes last rather than first as epoch.
+  DateTime? get _raisedAt => createdAt ?? date;
+
+  static int newestFirst(WorkRequest a, WorkRequest b) {
+    final x = a._raisedAt, y = b._raisedAt;
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return y.compareTo(x);
+  }
 
   // --- adapters, one per source shape -------------------------------------
 
@@ -60,27 +78,43 @@ class WorkRequest {
   /// Order matters. `canceled` wins over `approved`, because a request that
   /// was approved and then cancelled is cancelled -- reading `approved` first
   /// would show it as live.
+  ///
+  /// The title is what the person wrote, as for asset requests; the shift or
+  /// work type asked for moves to the line under it.
   static WorkRequest? fromShiftLike(Object? value, RequestKind kind) {
     if (value is! Map<String, dynamic>) return null;
 
-    final title = switch (kind) {
+    final asked = switch (kind) {
       RequestKind.shift => value['shift_name'],
       _ => value['work_type_name'] ?? value['worktype_name'],
     };
+    final askedName = asked is String && asked.isNotEmpty ? asked : null;
+    final description = value['description'];
+    final title = description is String && description.trim().isNotEmpty
+        ? description.trim()
+        : askedName ?? kind.label;
+    final previous = switch (kind) {
+      RequestKind.shift => value['previous_shift_name'],
+      _ => value['previous_work_type_name'],
+    };
+    final detail = [
+      // Only worth a line when it is not already the title.
+      if (askedName != null && askedName != title) askedName,
+      if (previous is String && previous.isNotEmpty) 'from $previous',
+    ].join(' · ');
 
     return WorkRequest(
       id: value['id'] is int ? value['id'] as int : 0,
       kind: kind,
-      title: title is String && title.isNotEmpty ? title : kind.label,
+      title: title,
       state: value['canceled'] == true
           ? RequestState.cancelled
           : value['approved'] == true
           ? RequestState.approved
           : RequestState.pending,
       date: _date(value['requested_date']),
-      detail: value['previous_shift_name'] is String
-          ? 'from ${value['previous_shift_name']}'
-          : null,
+      createdAt: _date(value['created_at']),
+      detail: detail.isEmpty ? null : detail,
     );
   }
 
@@ -95,6 +129,7 @@ class WorkRequest {
           : RequestKind.reimbursement.label,
       state: _fromStatusString(value['status']),
       date: _date(value['allowance_on']),
+      createdAt: _date(value['created_at']),
     );
   }
 
@@ -111,6 +146,7 @@ class WorkRequest {
       // status in this API.
       state: _fromStatusString(value['asset_request_status']),
       date: _date(value['asset_request_date']),
+      createdAt: _date(value['created_at']),
     );
   }
 
@@ -210,6 +246,7 @@ class ShiftOrWorkTypeRequest {
     required this.previousId,
     required this.requestedDate,
     this.requestedTill,
+    this.isPermanent = false,
     required this.reason,
   });
 
@@ -218,6 +255,10 @@ class ShiftOrWorkTypeRequest {
   final int? previousId;
   final DateTime requestedDate;
   final DateTime? requestedTill;
+
+  /// A change with no end date. The server asks for `requested_till` unless
+  /// this flag is sent, so leaving the date empty is not enough.
+  final bool isPermanent;
   final String reason;
 
   String get path =>
@@ -238,7 +279,10 @@ class ShiftOrWorkTypeRequest {
       if (previousId != null) 'previous_work_type_id': previousId,
     },
     'requested_date': _isoDate(requestedDate),
-    if (requestedTill != null) 'requested_till': _isoDate(requestedTill!),
+    if (isPermanent)
+      (forShift ? 'is_permanent_shift' : 'is_permanent_work_type'): true
+    else if (requestedTill != null)
+      'requested_till': _isoDate(requestedTill!),
     'description': reason,
   };
 }
@@ -265,19 +309,20 @@ class AssetRequestDraft {
   };
 }
 
-/// An expense claim. Receipt capture is not built in this pass --
-/// `attachment` is optional server-side, so a claim without one is a
-/// complete, valid request, not a partial one.
+/// An expense claim. The receipt is optional server-side, so a claim without
+/// one is still a complete, valid request.
 class ReimbursementDraft {
   const ReimbursementDraft({
     required this.title,
     required this.amount,
     required this.incurredOn,
+    this.attachment,
   });
 
   final String title;
   final double amount;
   final DateTime incurredOn;
+  final PickedAttachment? attachment;
 
   // `type`, `badge_id` and `employee_full_name` are required by the
   // serializer's validation despite being derived server-side from

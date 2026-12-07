@@ -126,6 +126,9 @@ class AuthInterceptor extends QueuedInterceptor {
     // Marked so that a second 401 cannot loop.
     options.extra[_retriedKey] = true;
     options.headers['Authorization'] = 'Bearer ${session.accessToken}';
+    // A form body can be sent only once; the replay needs a fresh copy.
+    final body = options.data;
+    if (body is FormData) options.data = body.clone();
     try {
       final response = await refreshClient.fetch<dynamic>(options);
       return handler.resolve(response);

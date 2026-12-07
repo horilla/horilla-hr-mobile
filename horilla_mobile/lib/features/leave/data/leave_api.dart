@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/attachment.dart';
 import '../../../core/auth/session.dart';
 import 'leave_models.dart';
 
@@ -69,7 +70,10 @@ class LeaveApi {
     try {
       final response = await _dio.post<dynamic>(
         '/leave/user-request/',
-        data: application.toJson(employeeId),
+        data: requestBody(
+          application.toJson(employeeId),
+          application.attachment,
+        ),
       );
       final body = response.data;
       final id = body is Map ? body['id'] : null;

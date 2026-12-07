@@ -4,23 +4,19 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/attachment.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_primitives.dart';
 import '../../../shared/widgets/app_top_bar.dart';
+import '../../../shared/widgets/attachment_field.dart';
 import '../../../shared/widgets/toast.dart';
 import '../data/request_models.dart';
 import '../data/requests_api.dart';
 
-/// Screen 12 of the handoff: an expense claim.
-///
-/// No receipt capture in this pass. `attachment` is a nullable field
-/// server-side, so a claim without one is a complete, valid request, not a
-/// partial one -- and camera/file-picker access is a real dependency and a
-/// permission prompt to add for a screen that works without it. Add
-/// `image_picker` here when a receipt is actually asked for.
+/// Screen 12 of the handoff: an expense claim, with an optional receipt.
 class ReimburseScreen extends ConsumerStatefulWidget {
   const ReimburseScreen({super.key});
 
@@ -32,6 +28,7 @@ class _ReimburseScreenState extends ConsumerState<ReimburseScreen> {
   final _title = TextEditingController();
   final _amount = TextEditingController();
   DateTime _incurredOn = DateTime.now();
+  PickedAttachment? _receipt;
 
   bool _busy = false;
   String? _error;
@@ -87,6 +84,7 @@ class _ReimburseScreenState extends ConsumerState<ReimburseScreen> {
               title: title,
               amount: amount,
               incurredOn: _incurredOn,
+              attachment: _receipt,
             ),
             session.user.id,
           );
@@ -199,6 +197,12 @@ class _ReimburseScreenState extends ConsumerState<ReimburseScreen> {
                       ),
                     ],
                   ),
+                ),
+
+                const SizedBox(height: AppSpace.x14),
+                AttachmentField(
+                  file: _receipt,
+                  onChanged: (file) => setState(() => _receipt = file),
                 ),
 
                 const SizedBox(height: AppSpace.x20),

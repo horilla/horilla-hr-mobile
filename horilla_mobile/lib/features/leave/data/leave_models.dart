@@ -1,6 +1,8 @@
 /// Leave models.
 library;
 
+import '../../../core/api/attachment.dart';
+
 /// Half-day handling, as the server names it.
 enum LeaveBreakdown {
   fullDay('full_day', 'Full day'),
@@ -41,10 +43,19 @@ enum LeaveStatus {
 }
 
 class LeaveType {
-  const LeaveType({required this.id, required this.name});
+  const LeaveType({
+    required this.id,
+    required this.name,
+    this.requiresAttachment,
+  });
 
   final int id;
   final String name;
+
+  /// Whether the server wants a file with this type. Null when the server does
+  /// not say (Horilla 1), in which case the file stays optional and the
+  /// server's answer decides.
+  final bool? requiresAttachment;
 
   static LeaveType? fromJson(Object? value) {
     if (value is! Map<String, dynamic>) return null;
@@ -53,6 +64,11 @@ class LeaveType {
     return LeaveType(
       id: value['id'] is int ? value['id'] as int : 0,
       name: name,
+      requiresAttachment: switch (value['require_attachment']) {
+        'yes' => true,
+        'no' => false,
+        _ => null,
+      },
     );
   }
 }
@@ -169,6 +185,7 @@ class LeaveApplication {
     required this.startBreakdown,
     required this.endBreakdown,
     required this.reason,
+    this.attachment,
   });
 
   final int leaveTypeId;
@@ -177,6 +194,9 @@ class LeaveApplication {
   final LeaveBreakdown startBreakdown;
   final LeaveBreakdown endBreakdown;
   final String reason;
+
+  /// A supporting document, such as a medical certificate.
+  final PickedAttachment? attachment;
 
   /// Days this request consumes.
   ///

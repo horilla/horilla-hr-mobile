@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/api/attachment.dart';
 import '../../../core/api/paging.dart';
 import '../../../core/auth/session.dart';
 import 'request_models.dart';
@@ -57,15 +58,10 @@ class RequestsApi {
       ),
     ]);
 
+    // Last raised first: a request filed today for next month still sits
+    // above one filed last week for tomorrow.
     final merged = results.expand((r) => r).toList()
-      // Newest first, and anything undated last rather than pinned to the top
-      // by a null sorting as epoch.
-      ..sort((a, b) {
-        if (a.date == null && b.date == null) return 0;
-        if (a.date == null) return 1;
-        if (b.date == null) return -1;
-        return b.date!.compareTo(a.date!);
-      });
+      ..sort(WorkRequest.newestFirst);
 
     return RequestInbox(requests: merged);
   }
@@ -200,7 +196,7 @@ class RequestsApi {
     try {
       await _dio.post<dynamic>(
         '/payroll/reimbusement/',
-        data: draft.toJson(employeeId),
+        data: requestBody(draft.toJson(employeeId), draft.attachment),
       );
     } on DioException catch (e) {
       final failure = e.error;

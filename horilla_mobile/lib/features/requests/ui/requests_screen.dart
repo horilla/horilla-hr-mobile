@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/scope.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_filter_chip.dart';
@@ -34,17 +35,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
         children: [
           AppTopBar(
             title: 'Requests',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TopBarAction(
-                  label: 'Payslips',
-                  onTap: () => context.push('/requests/payslips'),
-                ),
-                const SizedBox(width: AppSpace.x8),
-                _NewRequestButton(onTap: () => _openCreateSheet(context)),
-              ],
-            ),
+            trailing: _MenuButton(onTap: () => _openMenu(context)),
           ),
           Expanded(
             child: RefreshIndicator(
@@ -121,9 +112,14 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
     );
   }
 
-  void _openCreateSheet(BuildContext context) {
+  void _openMenu(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      // Without this a sheet is capped at about half the screen, and whatever
+      // does not fit is cut off. With it the sheet grows to fit its options and
+      // scrolls only when the screen is shorter than they are.
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: AppColors.surface,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
@@ -133,7 +129,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
       ),
       builder: (sheetContext) => SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppSpace.x20,
             0,
@@ -178,6 +174,36 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                   context.push('/requests/asset');
                 },
               ),
+              // Leave and pay are not requests to raise but places to go, so
+              // they sit apart from the three above.
+              if (Modules.leave || Modules.payroll) ...[
+                const SizedBox(height: AppSpace.x16),
+                const Divider(height: 1, color: AppColors.line2),
+                const SizedBox(height: AppSpace.x16),
+              ],
+              if (Modules.leave)
+                _CreateOption(
+                  icon: Icons.beach_access_outlined,
+                  title: 'Apply for leave',
+                  subtitle: 'Take time off',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    // Leave lives on the Time tab, as it does from Home.
+                    context.go('/time/leave/apply');
+                  },
+                ),
+              if (Modules.leave && Modules.payroll)
+                const SizedBox(height: AppSpace.x10),
+              if (Modules.payroll)
+                _CreateOption(
+                  icon: Icons.payments_outlined,
+                  title: 'Payslips',
+                  subtitle: 'See what you were paid',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    context.push('/requests/payslips');
+                  },
+                ),
             ],
           ),
         ),
@@ -186,8 +212,9 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
   }
 }
 
-class _NewRequestButton extends StatelessWidget {
-  const _NewRequestButton({required this.onTap});
+/// The three-line menu at the top right; one door instead of two buttons.
+class _MenuButton extends StatelessWidget {
+  const _MenuButton({required this.onTap});
 
   final VoidCallback onTap;
 
@@ -195,18 +222,25 @@ class _NewRequestButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'New request',
+      label: 'Menu',
       excludeSemantics: true,
       child: Pressable(
         onTap: onTap,
-        child: Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: AppColors.brandStrong,
-            borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: kMinHitTarget,
+          height: kMinHitTarget,
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                shape: BoxShape.circle,
+                boxShadow: AppShadows.floating,
+              ),
+              child: const Icon(Icons.menu, size: 20, color: AppColors.ink),
+            ),
           ),
-          child: const Icon(Icons.add, size: 18, color: AppColors.surface),
         ),
       ),
     );

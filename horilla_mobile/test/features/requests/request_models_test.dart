@@ -58,7 +58,104 @@ void main() {
         'shift_name': 'Night',
         'previous_shift_name': 'Day',
       }, RequestKind.shift)!;
+      // The shift is already the title here, so it is not repeated.
+      expect(request.title, 'Night');
       expect(request.detail, 'from Day');
+    });
+
+    test('the description is the title and the shift asked for moves down', () {
+      final request = WorkRequest.fromShiftLike({
+        'id': 1,
+        'description': 'Night classes',
+        'shift_name': 'Night',
+        'previous_shift_name': 'Day',
+      }, RequestKind.shift)!;
+      expect(request.title, 'Night classes');
+      expect(request.detail, 'Night · from Day');
+    });
+
+    test('a work type request is titled the same way', () {
+      final request = WorkRequest.fromShiftLike({
+        'id': 1,
+        'description': 'Moving out of town',
+        'work_type_name': 'Remote',
+        'previous_work_type_name': 'Office',
+      }, RequestKind.workType)!;
+      expect(request.title, 'Moving out of town');
+      expect(request.detail, 'Remote · from Office');
+    });
+
+    test('a blank description falls back to the name asked for', () {
+      for (final blank in [null, '', '   ']) {
+        final request = WorkRequest.fromShiftLike({
+          'id': 1,
+          'description': blank,
+          'work_type_name': 'Remote',
+        }, RequestKind.workType)!;
+        expect(request.title, 'Remote', reason: '$blank');
+        expect(request.detail, isNull, reason: '$blank');
+      }
+    });
+  });
+
+  group('the list is ordered by when each request was raised', () {
+    WorkRequest row(int id, {String? created, String? date}) => WorkRequest(
+      id: id,
+      kind: RequestKind.asset,
+      title: 'r$id',
+      state: RequestState.pending,
+      createdAt: created == null ? null : DateTime.parse(created),
+      date: date == null ? null : DateTime.parse(date),
+    );
+
+    test('the last one created comes first, whatever its own date says', () {
+      // Filed today for next month vs filed last week for tomorrow.
+      final filedToday = row(
+        1,
+        created: '2026-12-05T10:00:00Z',
+        date: '2027-01-10',
+      );
+      final filedEarlier = row(
+        2,
+        created: '2026-11-28T10:00:00Z',
+        date: '2026-12-06',
+      );
+      final sorted = [filedEarlier, filedToday]..sort(WorkRequest.newestFirst);
+      expect(sorted.map((r) => r.id), [1, 2]);
+    });
+
+    test('a row with no creation time sorts by its own date', () {
+      final sorted = [
+        row(1, date: '2026-11-01'),
+        row(2, created: '2026-12-01T08:00:00Z'),
+      ]..sort(WorkRequest.newestFirst);
+      expect(sorted.map((r) => r.id), [2, 1]);
+    });
+
+    test('a row with neither goes last, not first', () {
+      final sorted = [
+        row(1),
+        row(2, created: '2020-01-01T00:00:00Z'),
+      ]..sort(WorkRequest.newestFirst);
+      expect(sorted.map((r) => r.id), [2, 1]);
+    });
+
+    test('every source reads created_at', () {
+      const created = '2026-12-05T10:00:00Z';
+      expect(
+        WorkRequest.fromShiftLike({
+          'created_at': created,
+        }, RequestKind.shift)?.createdAt,
+        DateTime.parse(created),
+      );
+      expect(
+        WorkRequest.fromReimbursement({'created_at': created})?.createdAt,
+        DateTime.parse(created),
+      );
+      expect(
+        WorkRequest.fromAssetRequest({'created_at': created})?.createdAt,
+        DateTime.parse(created),
+      );
     });
   });
 
@@ -174,6 +271,53 @@ void main() {
       expect(json['work_type_id'], 3);
       expect(json.containsKey('previous_work_type_id'), isFalse);
       expect(json['requested_till'], '2026-10-15');
+      expect(json.containsKey('is_permanent_work_type'), isFalse);
+    });
+
+    // The server asks for requested_till unless the permanent flag is sent;
+    // an empty date alone was answered with "Requested till field is
+    // required."
+    test('a permanent work-type change sends the flag and no end date', () {
+      final json = ShiftOrWorkTypeRequest(
+        forShift: false,
+        requestedId: 3,
+        previousId: null,
+        requestedDate: DateTime(2026, 10, 1),
+        isPermanent: true,
+        reason: 'Moved house',
+      ).toJson(7);
+
+      expect(json['is_permanent_work_type'], isTrue);
+      expect(json.containsKey('requested_till'), isFalse);
+      expect(json.containsKey('is_permanent_shift'), isFalse);
+    });
+
+    test('a permanent shift change sends its own flag', () {
+      final json = ShiftOrWorkTypeRequest(
+        forShift: true,
+        requestedId: 5,
+        previousId: null,
+        requestedDate: DateTime(2026, 10, 1),
+        isPermanent: true,
+        reason: 'Night classes',
+      ).toJson(7);
+
+      expect(json['is_permanent_shift'], isTrue);
+      expect(json.containsKey('is_permanent_work_type'), isFalse);
+      expect(json.containsKey('requested_till'), isFalse);
+    });
+
+    test('permanent wins over a leftover end date', () {
+      final json = ShiftOrWorkTypeRequest(
+        forShift: false,
+        requestedId: 3,
+        previousId: null,
+        requestedDate: DateTime(2026, 10, 1),
+        requestedTill: DateTime(2026, 10, 15),
+        isPermanent: true,
+        reason: 'x',
+      ).toJson(7);
+      expect(json.containsKey('requested_till'), isFalse);
     });
 
     test('asset request sends requested_employee_id, not employee_id', () {

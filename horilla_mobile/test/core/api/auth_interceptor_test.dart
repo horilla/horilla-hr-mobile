@@ -200,4 +200,26 @@ void main() {
     expect(server.refreshCalls, 1, reason: 'one attempt, then give up');
     expect(await store.read(), isNull, reason: 'the dead session is cleared');
   });
+
+  test('a form with a file survives the replay after a refresh', () async {
+    // A FormData can be sent once. Without a fresh copy the replay throws
+    // before it reaches the server, and a leave with a certificate fails
+    // whenever the token happened to expire during the upload.
+    final store = FakeTokenStore(seed());
+    final server = FakeServer();
+    final dio = buildClient(server, store, onSessionLost: () {});
+    final form = FormData.fromMap({
+      'description': 'Fever',
+      'attachment': MultipartFile.fromBytes([1, 2, 3], filename: 'note.pdf'),
+    });
+
+    final response = await dio.post<dynamic>('/leave/user-request/', data: form);
+
+    expect(response.statusCode, 200);
+    expect(server.refreshCalls, 1);
+    expect(server.protectedCalls, 2, reason: 'the first try, then the replay');
+    final replayed = response.requestOptions.data as FormData;
+    expect(replayed.files.single.value.filename, 'note.pdf');
+    expect(replayed.fields.single.value, 'Fever');
+  });
 }

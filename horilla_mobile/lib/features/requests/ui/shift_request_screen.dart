@@ -91,9 +91,9 @@ class _ShiftRequestScreenState extends ConsumerState<ShiftRequestScreen> {
       );
       return;
     }
-    // The server requires an end date unless the change is marked permanent
-    // -- confirmed against the real endpoint, which otherwise rejects the
-    // request with "Requested till field is required."
+    // The server requires an end date unless the request carries the
+    // permanent flag, and otherwise answers "Requested till field is
+    // required."
     if (!_permanent && _till == null) {
       setState(
         () =>
@@ -117,6 +117,7 @@ class _ShiftRequestScreenState extends ConsumerState<ShiftRequestScreen> {
               previousId: null,
               requestedDate: _from,
               requestedTill: _permanent ? null : _till,
+              isPermanent: _permanent,
               reason: _reason.text.trim(),
             ),
             session.user.id,
