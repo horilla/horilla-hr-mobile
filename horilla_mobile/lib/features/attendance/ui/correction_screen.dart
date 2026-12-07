@@ -28,8 +28,11 @@ class CorrectionScreen extends ConsumerStatefulWidget {
 }
 
 class _CorrectionScreenState extends ConsumerState<CorrectionScreen> {
-  late final _clockIn = TextEditingController(text: widget.day.clockIn ?? '');
-  late final _clockOut = TextEditingController(text: widget.day.clockOut ?? '');
+  // The day's times come back as `09:00:00`; the server's form takes `09:00`.
+  late final _clockIn = TextEditingController(text: _shown(widget.day.clockIn));
+  late final _clockOut = TextEditingController(
+    text: _shown(widget.day.clockOut),
+  );
   final _reason = TextEditingController();
 
   Map<String, dynamic>? _original;
@@ -64,6 +67,9 @@ class _CorrectionScreenState extends ConsumerState<CorrectionScreen> {
       if (mounted) setState(() => _loading = false);
     }
   }
+
+  static String _shown(String? time) =>
+      AttendanceCorrection.hhmm(time) ?? time ?? '';
 
   int? _idFrom(Object? value) => switch (value) {
     final int id => id,
@@ -101,6 +107,18 @@ class _CorrectionScreenState extends ConsumerState<CorrectionScreen> {
 
     if (correction.clockIn.isEmpty) {
       setState(() => _error = 'Enter the time you started.');
+      return;
+    }
+    if (!correction.timesValid) {
+      setState(() => _error = 'Use 24-hour times, for example 09:05.');
+      return;
+    }
+    if (!correction.changesTimes) {
+      setState(
+        () => _error =
+            'Nothing has changed. Change the start or finish time to ask '
+            'for a correction.',
+      );
       return;
     }
     if (!correction.isValid) {

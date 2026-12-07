@@ -34,7 +34,8 @@ class AttendanceCorrection {
   final int employeeId;
   final DateTime attendanceDate;
 
-  /// `HH:MM`, as the server's time widgets expect.
+  /// As typed. The server's time fields take `HH:MM` and nothing else (not
+  /// even `HH:MM:SS`), so [toJson] sends [hhmm] of it.
   final String clockIn;
   final String? clockOut;
 
@@ -54,6 +55,34 @@ class AttendanceCorrection {
 
   bool get isValid => clockIn.isNotEmpty && reason.trim().isNotEmpty;
 
+  /// The start or the finish differs from the day as it stands. A request that
+  /// differs in neither asks for nothing, and the server refuses it. When the
+  /// day's own times are not known there is nothing to compare, so it counts.
+  bool get changesTimes =>
+      !(_sameTime(clockIn, currentClockIn) &&
+          _sameTime(clockOut, currentClockOut));
+
+  /// The start is a time of day, and so is the finish when there is one.
+  bool get timesValid {
+    final out = clockOut;
+    return hhmm(clockIn) != null &&
+        (out == null || out.trim().isEmpty || hhmm(out) != null);
+  }
+
+  static final _timeOfDay = RegExp(r'^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$');
+
+  /// `HH:MM` for a time written `H:MM`, `HH:MM` or `HH:MM:SS` (what the server
+  /// returns for a stored time); null when it is not a time of day.
+  static String? hhmm(String? value) {
+    final match = _timeOfDay.firstMatch((value ?? '').trim());
+    if (match == null) return null;
+    final hour = int.parse(match[1]!);
+    final minute = int.parse(match[2]!);
+    if (hour > 23 || minute > 59) return null;
+    return '${hour.toString().padLeft(2, '0')}:'
+        '${minute.toString().padLeft(2, '0')}';
+  }
+
   Map<String, dynamic> toJson() => {
     'employee_id': employeeId,
     'attendance_date': _date(attendanceDate),
@@ -61,9 +90,9 @@ class AttendanceCorrection {
     // shift's clock-out can land on the next day, which is why only the
     // out-date is allowed to differ.
     'attendance_clock_in_date': _date(attendanceDate),
-    'attendance_clock_in': clockIn,
+    'attendance_clock_in': hhmm(clockIn) ?? clockIn,
     if (clockOut != null && clockOut!.isNotEmpty) ...{
-      'attendance_clock_out': clockOut,
+      'attendance_clock_out': hhmm(clockOut) ?? clockOut,
       'attendance_clock_out_date': _date(_clockOutDate),
     },
     'request_description': reason.trim(),

@@ -15,6 +15,8 @@ AttendanceCorrection correction({
   int? shiftId = 3,
   int? workTypeId = 4,
   DateTime? date,
+  String? currentClockIn,
+  String? currentClockOut,
 }) => AttendanceCorrection(
   attendanceId: 11,
   employeeId: 42,
@@ -24,6 +26,8 @@ AttendanceCorrection correction({
   reason: reason,
   shiftId: shiftId,
   workTypeId: workTypeId,
+  currentClockIn: currentClockIn,
+  currentClockOut: currentClockOut,
 );
 
 void main() {
@@ -48,7 +52,152 @@ void main() {
     });
   });
 
+  group('a change', () {
+    test('a different finish or start is a change', () {
+      expect(
+        correction(
+          clockIn: '09:00',
+          currentClockIn: '09:00:00',
+          clockOut: '17:30',
+          currentClockOut: '17:00:00',
+        ).changesTimes,
+        isTrue,
+      );
+      expect(
+        correction(
+          clockIn: '08:45',
+          currentClockIn: '09:00:00',
+          clockOut: '17:00',
+          currentClockOut: '17:00:00',
+        ).changesTimes,
+        isTrue,
+      );
+    });
+
+    test('the same times, with or without seconds, are not', () {
+      expect(
+        correction(
+          clockIn: '09:00',
+          currentClockIn: '09:00:00',
+          clockOut: '17:00',
+          currentClockOut: '17:00:00',
+        ).changesTimes,
+        isFalse,
+      );
+      expect(
+        correction(
+          clockIn: '09:00:45',
+          currentClockIn: '09:00:00',
+          clockOut: '17:00:10',
+          currentClockOut: '17:00:00',
+        ).changesTimes,
+        isFalse,
+      );
+    });
+
+    test('an open day left open is not a change; closing it is', () {
+      expect(
+        correction(
+          clockIn: '09:00',
+          currentClockIn: '09:00:00',
+          clockOut: '',
+          currentClockOut: null,
+        ).changesTimes,
+        isFalse,
+      );
+      expect(
+        correction(
+          clockIn: '09:00',
+          currentClockIn: '09:00:00',
+          clockOut: '17:00',
+          currentClockOut: null,
+        ).changesTimes,
+        isTrue,
+      );
+    });
+
+    test('with no times known for the day there is nothing to compare', () {
+      expect(
+        correction(clockIn: '09:00', currentClockIn: null).changesTimes,
+        isTrue,
+      );
+    });
+  });
+
+  group('the times', () {
+    test('the server\'s own HH:MM:SS is read as HH:MM', () {
+      expect(AttendanceCorrection.hhmm('09:00:00'), '09:00');
+      expect(AttendanceCorrection.hhmm('17:30:45'), '17:30');
+      expect(AttendanceCorrection.hhmm('09:00:00.250'), '09:00');
+    });
+
+    test('what is typed is padded and trimmed', () {
+      expect(AttendanceCorrection.hhmm('9:05'), '09:05');
+      expect(AttendanceCorrection.hhmm('  18:00 '), '18:00');
+      expect(AttendanceCorrection.hhmm('00:00'), '00:00');
+      expect(AttendanceCorrection.hhmm('23:59'), '23:59');
+    });
+
+    test('anything that is not a time of day is none', () {
+      for (final bad in [
+        '',
+        null,
+        'abc',
+        '24:00',
+        '09:60',
+        '9',
+        '09:5',
+        '9am',
+      ]) {
+        expect(AttendanceCorrection.hhmm(bad), isNull, reason: '$bad');
+      }
+    });
+
+    test('a valid start and finish, or an open day, are valid times', () {
+      expect(correction().timesValid, isTrue);
+      expect(
+        correction(clockIn: '09:00:00', clockOut: '17:30:00').timesValid,
+        isTrue,
+      );
+      expect(correction(clockOut: null).timesValid, isTrue);
+      expect(correction(clockOut: '').timesValid, isTrue);
+    });
+
+    test('a start or a finish that is not a time is not', () {
+      expect(correction(clockIn: 'abc').timesValid, isFalse);
+      expect(correction(clockIn: '').timesValid, isFalse);
+      expect(correction(clockOut: '25:00').timesValid, isFalse);
+    });
+  });
+
   group('payload', () {
+    test('times are sent as HH:MM, which is all the server\'s form takes', () {
+      // The day comes back as 09:00:00 and goes back to the form as it was
+      // read; the form rejects seconds with "Enter a valid time".
+      final json = correction(
+        clockIn: '09:00:00',
+        clockOut: '17:30:00',
+      ).toJson();
+      expect(json['attendance_clock_in'], '09:00');
+      expect(json['attendance_clock_out'], '17:30');
+    });
+
+    test('a time typed as 9:05 is sent as 09:05', () {
+      expect(
+        correction(clockIn: '9:05').toJson()['attendance_clock_in'],
+        '09:05',
+      );
+    });
+
+    test('seconds do not turn an overnight finish into a same-day one', () {
+      final json = correction(
+        clockIn: '22:00:00',
+        clockOut: '06:00:00',
+      ).toJson();
+      expect(json['attendance_clock_out'], '06:00');
+      expect(json['attendance_clock_out_date'], '2026-09-23');
+    });
+
     test('carries the day, the times and the reason', () {
       final json = correction().toJson();
 
@@ -175,12 +324,14 @@ void main() {
       expect(json['attendance_worked_hour'], '08:00');
     });
 
-    test('an open day with a new start keeps its hours, as none can be worked out',
-        () {
-      final json = day(clockIn: '14:00').toJson();
-      expect(json['attendance_worked_hour'], '00:37');
-      expect(json.containsKey('attendance_clock_out'), isFalse);
-    });
+    test(
+      'an open day with a new start keeps its hours, as none can be worked out',
+      () {
+        final json = day(clockIn: '14:00').toJson();
+        expect(json['attendance_worked_hour'], '00:37');
+        expect(json.containsKey('attendance_clock_out'), isFalse);
+      },
+    );
 
     test('with nothing known about the day an open one is 00:00', () {
       final json = day(currentWorkedHour: null).toJson();
