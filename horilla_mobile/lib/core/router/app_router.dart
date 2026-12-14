@@ -39,6 +39,7 @@ import '../../features/payroll/ui/payslips_screen.dart';
 import '../../features/requests/ui/asset_request_screen.dart';
 import '../../features/requests/ui/reimburse_screen.dart';
 import '../../features/requests/ui/requests_screen.dart';
+import '../../features/roster/ui/roster_screen.dart';
 import '../../features/requests/ui/shift_request_screen.dart';
 import '../../features/shell/ui/app_shell.dart';
 import '../../features/team/ui/team_screen.dart';
@@ -156,6 +157,14 @@ GoRouter buildRouter({
                       }
                       return CorrectionScreen(day: day);
                     },
+                  ),
+                  // On the root navigator and opened with push, so Back
+                  // returns to whichever screen it was opened from (Home or
+                  // the Requests menu) rather than to the Time tab.
+                  GoRoute(
+                    path: 'roster',
+                    parentNavigatorKey: _rootKey,
+                    builder: (context, state) => const RosterScreen(),
                   ),
                   GoRoute(
                     path: 'leave',

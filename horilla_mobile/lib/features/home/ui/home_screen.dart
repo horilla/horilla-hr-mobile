@@ -143,6 +143,13 @@ class _HomeBody extends ConsumerWidget {
                       tone: QuickActionTone.warning,
                       onTap: () => context.go('/time'),
                     ),
+                  if (Modules.attendance)
+                    QuickAction(
+                      icon: Icons.calendar_month_outlined,
+                      label: 'My Roster',
+                      tone: QuickActionTone.success,
+                      onTap: () => context.push('/time/roster'),
+                    ),
                   if (Modules.employee)
                     QuickAction(
                       icon: Icons.group_outlined,

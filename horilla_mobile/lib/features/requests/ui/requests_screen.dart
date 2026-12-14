@@ -176,10 +176,23 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
               ),
               // Leave and pay are not requests to raise but places to go, so
               // they sit apart from the three above.
-              if (Modules.leave || Modules.payroll) ...[
+              if (Modules.attendance || Modules.leave || Modules.payroll) ...[
                 const SizedBox(height: AppSpace.x16),
                 const Divider(height: 1, color: AppColors.line2),
                 const SizedBox(height: AppSpace.x16),
+              ],
+              if (Modules.attendance) ...[
+                _CreateOption(
+                  icon: Icons.calendar_month_outlined,
+                  title: 'My Roster',
+                  subtitle: 'See Your Published Shifts And Timings',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    context.push('/time/roster');
+                  },
+                ),
+                if (Modules.leave || Modules.payroll)
+                  const SizedBox(height: AppSpace.x10),
               ],
               if (Modules.leave)
                 _CreateOption(
