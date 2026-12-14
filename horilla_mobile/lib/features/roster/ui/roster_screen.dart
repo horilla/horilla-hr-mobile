@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/api/api_failure.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/app_primitives.dart';
 import '../../../shared/widgets/app_top_bar.dart';
 import '../../../shared/widgets/error_state_card.dart';
 import '../../../shared/widgets/pressable.dart';
@@ -55,6 +56,7 @@ class _RosterScreenState extends ConsumerState<RosterScreen> {
     final data = roster.value;
     if (data == null && roster.error != null) {
       final error = roster.error;
+      if (isRosterMissing(error)) return const _NotOnThisServer();
       return ErrorStateCard(
         failure: error is ApiFailure ? error : const ApiUnknown(),
         onRetry: () => ref.invalidate(rosterProvider),
@@ -152,6 +154,40 @@ bool _sameDay(DateTime a, DateTime b) => _sameMonth(a, b) && a.day == b.day;
         label: 'Holiday',
       ),
     };
+
+/// Shown when the server has no roster to give: an older Horilla than the app.
+/// A message rather than an error, because trying again will not help.
+class _NotOnThisServer extends StatelessWidget {
+  const _NotOnThisServer();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.screen,
+        AppSpace.x18,
+        AppSpace.screen,
+        AppSpace.scrollBottom,
+      ),
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const EyebrowLabel('Not Available On This Server'),
+              const SizedBox(height: AppSpace.x8),
+              Text(
+                'This Horilla Server Does Not Have A Roster Yet. '
+                'Ask Your Admin To Update It, And The Roster Will Show Here.',
+                style: AppText.body,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _MonthHeader extends StatelessWidget {
   const _MonthHeader({required this.month, required this.onShift});

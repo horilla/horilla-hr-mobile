@@ -14,6 +14,7 @@ import '../../../shared/widgets/error_state_card.dart';
 import '../../announcements/ui/announcements_screen.dart';
 import '../../punch/ui/punch_screen.dart';
 import '../data/home_api.dart';
+import '../../roster/data/roster_api.dart';
 import '../../approvals/data/approval_models.dart';
 import '../../approvals/data/approvals_controller.dart';
 import '../data/home_models.dart';
@@ -143,7 +144,7 @@ class _HomeBody extends ConsumerWidget {
                       tone: QuickActionTone.warning,
                       onTap: () => context.go('/time'),
                     ),
-                  if (Modules.attendance)
+                  if (Modules.attendance && ref.watch(rosterSupportedProvider))
                     QuickAction(
                       icon: Icons.calendar_month_outlined,
                       label: 'My Roster',

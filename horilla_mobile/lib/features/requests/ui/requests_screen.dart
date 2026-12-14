@@ -10,6 +10,7 @@ import '../../../shared/widgets/app_filter_chip.dart';
 import '../../../shared/widgets/app_primitives.dart';
 import '../../../shared/widgets/app_top_bar.dart';
 import '../../../shared/widgets/pressable.dart';
+import '../../roster/data/roster_api.dart';
 import '../data/request_models.dart';
 import '../data/requests_api.dart';
 
@@ -113,6 +114,8 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
   }
 
   void _openMenu(BuildContext context) {
+    // Read once as the menu opens: a server with no roster gets no entry.
+    final showRoster = Modules.attendance && ref.read(rosterSupportedProvider);
     showModalBottomSheet<void>(
       context: context,
       // Without this a sheet is capped at about half the screen, and whatever
@@ -176,12 +179,12 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
               ),
               // Leave and pay are not requests to raise but places to go, so
               // they sit apart from the three above.
-              if (Modules.attendance || Modules.leave || Modules.payroll) ...[
+              if (showRoster || Modules.leave || Modules.payroll) ...[
                 const SizedBox(height: AppSpace.x16),
                 const Divider(height: 1, color: AppColors.line2),
                 const SizedBox(height: AppSpace.x16),
               ],
-              if (Modules.attendance) ...[
+              if (showRoster) ...[
                 _CreateOption(
                   icon: Icons.calendar_month_outlined,
                   title: 'My Roster',

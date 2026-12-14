@@ -33,6 +33,32 @@ final rosterApiProvider = Provider<RosterApi>(
   (ref) => RosterApi(ref.watch(apiClientProvider).dio),
 );
 
+/// Whether the server this session talks to has a roster to show.
+///
+/// A server older than the app has no roster endpoint, and the app has to keep
+/// working against it. This starts true and turns false the first time the
+/// server answers that the roster is not there, which takes the entry points
+/// off Home and the Requests menu. It starts again from true whenever the
+/// session's client changes, so signing in to a different server re-checks.
+class RosterSupport extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(apiClientProvider);
+    return true;
+  }
+
+  void markMissing() => state = false;
+}
+
+final rosterSupportedProvider = NotifierProvider<RosterSupport, bool>(
+  RosterSupport.new,
+);
+
+/// The failures that mean the server has no roster, as opposed to one that
+/// is only having a bad moment: a 404, or an answer that is not a roster.
+bool isRosterMissing(Object? failure) =>
+    failure is ApiNotFound || failure is ApiIncompatibleServer;
+
 /// The month the calendar shows, as its first day.
 class RosterMonth extends Notifier<DateTime> {
   @override
@@ -61,5 +87,12 @@ final rosterProvider = FutureProvider<RosterWindow>((ref) {
   final end = isCurrent && upcomingEnd.isAfter(lastOfMonth)
       ? upcomingEnd
       : lastOfMonth;
-  return ref.watch(rosterApiProvider).fetch(month, end);
+  return ref.watch(rosterApiProvider).fetch(month, end).catchError((
+    Object failure,
+  ) {
+    if (isRosterMissing(failure)) {
+      ref.read(rosterSupportedProvider.notifier).markMissing();
+    }
+    throw failure;
+  });
 });

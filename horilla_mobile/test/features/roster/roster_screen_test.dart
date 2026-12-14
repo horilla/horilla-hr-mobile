@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:horilla_mobile/core/api/api_failure.dart';
 import 'package:horilla_mobile/features/roster/data/roster_api.dart';
 import 'package:horilla_mobile/features/roster/data/roster_models.dart';
 import 'package:horilla_mobile/features/roster/ui/roster_screen.dart';
@@ -30,6 +31,15 @@ class _FakeRosterApi extends RosterApi {
     }
     return RosterWindow(days: days);
   }
+}
+
+/// An older server: the roster URL does not exist.
+class _MissingRosterApi extends RosterApi {
+  _MissingRosterApi() : super(Dio());
+
+  @override
+  Future<RosterWindow> fetch(DateTime start, DateTime end) async =>
+      throw const ApiNotFound();
 }
 
 void main() {
@@ -71,5 +81,25 @@ void main() {
     expect(find.text('Evening'), findsWidgets);
     expect(find.text('14:00 – 22:00'), findsWidgets);
     expect(find.text('Minimum 08:00 Hours'), findsOneWidget);
+  });
+
+  testWidgets('a server with no roster gets a message, not an error', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [rosterApiProvider.overrideWithValue(_MissingRosterApi())],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: RosterScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Does Not Have A Roster Yet'), findsOneWidget);
+    expect(find.text('Could not load'), findsNothing);
+    expect(container.read(rosterSupportedProvider), isFalse);
   });
 }
