@@ -232,34 +232,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     onPressed: _busy ? null : _submit,
                   ),
 
-                  const SizedBox(height: AppSpace.x18),
-                  Row(
-                    children: [
-                      const Expanded(child: Divider(color: AppColors.line2)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpace.x12,
-                        ),
-                        child: Text(
-                          l10n.signInOr,
-                          style: AppText.meta.copyWith(color: AppColors.ink4),
-                        ),
-                      ),
-                      const Expanded(child: Divider(color: AppColors.line2)),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpace.x18),
-
-                  // Disabled deliberately: there is no SAML or SSO anywhere in
-                  // the Horilla backend, so a live-looking button would
-                  // promise something that does not exist.
-                  AppButton(
-                    label: l10n.signInSso,
-                    tone: AppButtonTone.quiet,
-                    icon: Icons.shield_outlined,
-                    onPressed: null,
-                  ),
-
                   const SizedBox(height: 40),
                   Center(
                     child: Semantics(

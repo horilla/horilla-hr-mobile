@@ -59,7 +59,7 @@ void main() {
     expect(find.text('USERNAME'), findsOneWidget);
     expect(find.text('PASSWORD'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('Continue with SSO'), findsOneWidget);
+    expect(find.textContaining('SSO'), findsNothing);
   });
 
   testWidgets('defaults the host to https, never a bare http host', (
