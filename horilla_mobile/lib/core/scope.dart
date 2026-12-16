@@ -5,7 +5,7 @@
 /// and the requests inbox widened back in once their remaining screens were
 /// built: payslips are opened from Home, and the requests tab now has all
 /// three of its create screens (shift/work-type, asset, reimbursement).
-/// Helpdesk and performance stay off -- neither is built.
+/// Performance stays off -- it is not built.
 ///
 /// This is a flag rather than commented-out code on purpose. Commented code
 /// stops compiling, drifts from the APIs around it and is miserable to
@@ -36,8 +36,8 @@ abstract final class Modules {
 
   // --- deferred -----------------------------------------------------------
 
-  /// Helpdesk tickets and the ticket thread. Not built.
-  static const helpdesk = false;
+  /// Helpdesk tickets, raising one, and the ticket thread.
+  static const helpdesk = true;
 
   /// Objectives, feedback, meetings. Not built.
   static const performance = false;

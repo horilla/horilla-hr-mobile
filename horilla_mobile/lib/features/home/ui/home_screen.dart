@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api/api_failure.dart';
+import '../../../core/auth/session.dart';
 import '../../../core/scope.dart';
 import '../../../core/theme/platform_chrome.dart';
 import '../../../core/theme/tokens.dart';
@@ -164,6 +165,19 @@ class _HomeBody extends ConsumerWidget {
                       label: 'Payslips',
                       tone: QuickActionTone.warning,
                       onTap: () => context.go('/requests/payslips'),
+                    ),
+                  // Only where the server reports the helpdesk module.
+                  if (Modules.helpdesk &&
+                      (ref
+                              .watch(sessionProvider)
+                              ?.capabilities
+                              .has('helpdesk') ??
+                          false))
+                    QuickAction(
+                      icon: Icons.support_agent_outlined,
+                      label: 'Helpdesk',
+                      tone: QuickActionTone.info,
+                      onTap: () => context.go('/requests/helpdesk'),
                     ),
                   if (Modules.requests)
                     QuickAction(

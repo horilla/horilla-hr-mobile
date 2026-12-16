@@ -10,6 +10,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_primitives.dart';
 import '../../../shared/widgets/error_state_card.dart';
 import '../data/notification_models.dart';
+import '../data/notification_routes.dart';
 import '../data/notifications_api.dart';
 import '../../../shared/widgets/app_top_bar.dart';
 
@@ -183,8 +184,14 @@ class _NotificationRow extends ConsumerWidget {
             ref.invalidate(notificationInboxProvider);
           }
           // Only local paths survive parsing, so this cannot send someone
-          // off-app. Unknown-but-local paths simply do not match a route,
-          // which go_router handles rather than crashing.
+          // off-app; a path the app has no screen for is left alone.
+          final target = appRouteFor(notification.redirect);
+          if (target == null || !context.mounted) return;
+          if (target.push) {
+            await context.push(target.path);
+          } else {
+            context.go(target.path);
+          }
         },
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,

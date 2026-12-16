@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/auth/session.dart';
 import '../../../core/scope.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -116,6 +117,10 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
   void _openMenu(BuildContext context) {
     // Read once as the menu opens: a server with no roster gets no entry.
     final showRoster = Modules.attendance && ref.read(rosterSupportedProvider);
+    // Only on servers that report the helpdesk module as installed.
+    final showHelpdesk =
+        Modules.helpdesk &&
+        (ref.read(sessionProvider)?.capabilities.has('helpdesk') ?? false);
     showModalBottomSheet<void>(
       context: context,
       // Without this a sheet is capped at about half the screen, and whatever
@@ -177,6 +182,18 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                   context.push('/requests/asset');
                 },
               ),
+              if (showHelpdesk) ...[
+                const SizedBox(height: AppSpace.x10),
+                _CreateOption(
+                  icon: Icons.support_agent_outlined,
+                  title: 'Helpdesk',
+                  subtitle: 'Raise A Ticket Or Follow One',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    context.push('/requests/helpdesk');
+                  },
+                ),
+              ],
               // Leave and pay are not requests to raise but places to go, so
               // they sit apart from the three above.
               if (showRoster || Modules.leave || Modules.payroll) ...[

@@ -16,6 +16,7 @@ import '../../features/approvals/data/approvals_controller.dart';
 import '../../features/attendance/data/attendance_api.dart';
 import '../../features/employee/data/employee_api.dart';
 import '../../features/employee/data/profile_api.dart';
+import '../../features/helpdesk/data/helpdesk_api.dart';
 import '../../features/home/data/home_api.dart';
 import '../../features/leave/data/leave_api.dart';
 import '../../features/notifications/data/notifications_api.dart';
@@ -24,26 +25,35 @@ import '../../features/requests/data/requests_api.dart';
 import '../../features/team/data/team_api.dart';
 
 void resetUserData(Ref ref) {
-  ref.invalidate(homeProvider);
-  ref.invalidate(attendanceOverviewProvider);
-  ref.invalidate(attendanceMonthProvider);
-  ref.invalidate(leaveOverviewProvider);
-  ref.invalidate(approvalsProvider);
-  ref.invalidate(requestInboxProvider);
-  ref.invalidate(shiftOptionsProvider);
-  ref.invalidate(workTypeOptionsProvider);
-  ref.invalidate(assetCategoryOptionsProvider);
-  ref.invalidate(notificationInboxProvider);
-  ref.invalidate(announcementsProvider);
-  ref.invalidate(announcementProvider);
-  ref.invalidate(attachmentBytesProvider);
-  ref.invalidate(directoryProvider);
-  ref.invalidate(directorySearchProvider);
-  ref.invalidate(personalInfoProvider);
-  ref.invalidate(payslipsProvider);
-  ref.invalidate(payslipSearchProvider);
-  ref.invalidate(payslipProvider);
-  ref.invalidate(teamTodayProvider);
+  // Through the container, not `ref`: the session provider calls this, and in
+  // debug builds `ref.invalidate` refuses any provider that depends on the
+  // caller (Home watches the session), which made sign-in throw "circular
+  // dependency" outside release builds.
+  final container = ref.container;
+  container.invalidate(homeProvider);
+  container.invalidate(attendanceOverviewProvider);
+  container.invalidate(attendanceMonthProvider);
+  container.invalidate(leaveOverviewProvider);
+  container.invalidate(approvalsProvider);
+  container.invalidate(requestInboxProvider);
+  container.invalidate(shiftOptionsProvider);
+  container.invalidate(workTypeOptionsProvider);
+  container.invalidate(assetCategoryOptionsProvider);
+  container.invalidate(notificationInboxProvider);
+  container.invalidate(announcementsProvider);
+  container.invalidate(announcementProvider);
+  container.invalidate(attachmentBytesProvider);
+  container.invalidate(directoryProvider);
+  container.invalidate(directorySearchProvider);
+  container.invalidate(personalInfoProvider);
+  container.invalidate(payslipsProvider);
+  container.invalidate(payslipSearchProvider);
+  container.invalidate(payslipProvider);
+  container.invalidate(teamTodayProvider);
+  container.invalidate(ticketsProvider);
+  container.invalidate(ticketProvider);
+  container.invalidate(ticketCommentsProvider);
+  container.invalidate(ticketOptionsProvider);
 }
 
 /// [resetUserData] once the screen that was showing the data has left.

@@ -85,17 +85,23 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('deep-linking into a switched-off module explains itself', (
+  testWidgets('a deep link to the helpdesk opens the ticket list', (
     tester,
   ) async {
-    // A push notification from a server whose modules do not match the app is
-    // exactly how someone lands here; it must not be a blank screen. Payroll
-    // and requests both widened back on once their screens were built, so
-    // helpdesk -- not built at all -- is what still has a stub for this.
-    expect(Modules.helpdesk, isFalse, reason: 'guards the assertion below');
+    // A push notification can land straight on a module; it must open the
+    // real screen, not a blank one or the "not available" stub.
+    expect(Modules.helpdesk, isTrue);
     await pumpAt(tester, '/requests/helpdesk');
 
-    expect(find.text('NOT AVAILABLE YET'), findsOneWidget);
+    expect(find.text('Helpdesk'), findsWidgets);
+    expect(find.text('NOT AVAILABLE YET'), findsNothing);
+  });
+
+  testWidgets('a deep link to one ticket opens its screen', (tester) async {
+    await pumpAt(tester, '/requests/helpdesk/42');
+
+    expect(find.text('Ticket'), findsWidgets);
+    expect(find.text('NOT AVAILABLE YET'), findsNothing);
   });
 
   testWidgets('a detail screen inside a branch keeps its tab bar', (

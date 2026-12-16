@@ -45,6 +45,7 @@ dependencies:
   intl: ^0.20.2
   package_info_plus: ^8.3.1
   file_picker: ^11.0.3
+  file_saver: ^0.7.0
 
 # path_provider_android 2.3.x pulls in `jni`, which adds a CMake/NDK native
 # build to every Android build. Nothing here needs JNI -- it arrives

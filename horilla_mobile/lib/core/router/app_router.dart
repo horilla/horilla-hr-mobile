@@ -27,6 +27,9 @@ import '../../features/employee/ui/personal_info_screen.dart';
 import '../../features/facedetection/ui/face_enrolment_screen.dart';
 import '../../features/facedetection/ui/face_presence_gate.dart';
 import '../../features/home/data/home_models.dart';
+import '../../features/helpdesk/ui/ticket_create_screen.dart';
+import '../../features/helpdesk/ui/ticket_detail_screen.dart';
+import '../../features/helpdesk/ui/tickets_screen.dart';
 import '../../features/home/ui/home_screen.dart';
 import '../../features/punch/ui/punch_screen.dart';
 import '../../features/leave/data/leave_api.dart' show leaveOverviewProvider;
@@ -237,16 +240,31 @@ GoRouter buildRouter({
                     path: 'reimburse',
                     builder: (context, state) => const ReimburseScreen(),
                   ),
-                  // Helpdesk and the ticket thread live here per the
-                  // handoff's nav model, but neither is built -- Modules.
-                  // helpdesk is not consulted because there is no real screen
-                  // yet for it to select. The route exists so a deep link
-                  // here (a push notification, say) explains itself instead
-                  // of the router reporting no match at all.
+                  // Tickets, raising one, and one ticket's thread. `new` is
+                  // listed before `:id` so it is not read as a ticket id.
                   GoRoute(
                     path: 'helpdesk',
-                    builder: (context, state) =>
-                        const NotInThisBuildScreen(title: 'Helpdesk'),
+                    builder: (context, state) => Modules.helpdesk
+                        ? const TicketsScreen()
+                        : const NotInThisBuildScreen(title: 'Helpdesk'),
+                    routes: [
+                      // On the root navigator so a notification can open them
+                      // from any tab, and Back returns to where it came from.
+                      GoRoute(
+                        path: 'new',
+                        parentNavigatorKey: _rootKey,
+                        builder: (context, state) => const TicketCreateScreen(),
+                      ),
+                      GoRoute(
+                        path: ':id',
+                        parentNavigatorKey: _rootKey,
+                        builder: (context, state) => TicketDetailScreen(
+                          ticketId:
+                              int.tryParse(state.pathParameters['id'] ?? '') ??
+                              0,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
