@@ -24,8 +24,9 @@ import '../../features/attendance/ui/correction_screen.dart';
 import '../../features/employee/ui/directory_screen.dart';
 import '../../features/employee/ui/me_screen.dart';
 import '../../features/employee/ui/personal_info_screen.dart';
-import '../../features/facedetection/ui/face_enrolment_screen.dart';
-import '../../features/facedetection/ui/face_presence_gate.dart';
+import '../../features/facedetection/ui/face_approvals_screen.dart';
+import '../../features/facedetection/ui/face_capture_screen.dart';
+import '../../features/facedetection/ui/face_registration_screen.dart';
 import '../../features/home/data/home_models.dart';
 import '../../features/helpdesk/ui/ticket_create_screen.dart';
 import '../../features/helpdesk/ui/ticket_detail_screen.dart';
@@ -106,7 +107,8 @@ GoRouter buildRouter({
         routes: [
           GoRoute(
             path: 'face-check',
-            builder: (context, state) => const FacePresenceGate(),
+            builder: (context, state) =>
+                const FaceCaptureScreen(purpose: FacePurpose.punch),
           ),
         ],
       ),
@@ -303,8 +305,30 @@ GoRouter buildRouter({
                     builder: (context, state) => const PersonalInfoScreen(),
                   ),
                   GoRoute(
-                    path: 'face-enrolment',
-                    builder: (context, state) => const FaceEnrolmentScreen(),
+                    path: 'face-registration',
+                    builder: (context, state) => const FaceRegistrationScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'capture',
+                        parentNavigatorKey: _rootKey,
+                        builder: (context, state) => const FaceCaptureScreen(
+                          purpose: FacePurpose.register,
+                        ),
+                      ),
+                      GoRoute(
+                        path: 'manager-face',
+                        parentNavigatorKey: _rootKey,
+                        builder: (context, state) => FaceCaptureScreen(
+                          purpose: FacePurpose.authorize,
+                          username: state.extra as String?,
+                        ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'face-approvals',
+                    parentNavigatorKey: _rootKey,
+                    builder: (context, state) => const FaceApprovalsScreen(),
                   ),
                 ],
               ),

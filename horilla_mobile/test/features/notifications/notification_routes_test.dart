@@ -21,6 +21,19 @@ void main() {
     );
   });
 
+  test('a face request link takes a manager to the requests', () {
+    final route = appRouteFor('/attendance/face-detection-settings/');
+    expect(route?.path, '/me/face-approvals');
+    expect(route?.push, isTrue);
+  });
+
+  test('the employee\'s own face link takes them to their registration', () {
+    final route = appRouteFor(
+      '/attendance/face-detection-settings/?registration=1',
+    );
+    expect(route?.path, '/me/face-registration');
+  });
+
   test('links the app has no screen for are left alone', () {
     expect(appRouteFor('/leave/request-view/'), isNull);
     expect(appRouteFor('/helpdesk/ticket-detail/abc/'), isNull);

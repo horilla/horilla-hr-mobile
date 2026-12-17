@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_failure.dart';
 import '../../../core/auth/session.dart';
 import '../../attendance/data/attendance_api.dart';
+import '../../facedetection/data/face_models.dart';
 import '../../home/data/home_api.dart';
 import '../../home/data/home_models.dart';
 import 'geofence.dart';
@@ -27,7 +28,11 @@ class PunchPreparation {
     this.fence,
     this.locationFailure,
     this.geofence,
+    this.face = FaceStatus.off,
   });
+
+  /// Whether this punch needs a face check, as the server said when the screen opened.
+  final FaceStatus face;
 
   /// The fence the server described when the screen opened, which may differ
   /// from what Home last showed: an administrator can change it at any time.
@@ -82,11 +87,17 @@ class PunchController {
   }) async {
     // Home's copy may be minutes old and the fence may have changed since:
     // ask again now, and fall back to it only when the server cannot be asked.
-    geofence = await _currentGeofence(geofence);
+    final current = await _currentHome(geofence);
+    geofence = current.geofence;
+    final face = current.face;
     final places = geofence.placesFor(clockingIn: isClockingIn);
     if (places.isEmpty) {
       // No fence, so no reason to ask for a location the server will not use.
-      return PunchPreparation(isClockingIn: isClockingIn, geofence: geofence);
+      return PunchPreparation(
+        isClockingIn: isClockingIn,
+        geofence: geofence,
+        face: face,
+      );
     }
 
     try {
@@ -95,6 +106,7 @@ class PunchController {
         isClockingIn: isClockingIn,
         coordinates: coordinates,
         geofence: geofence,
+        face: face,
         fence: evaluateSites(
           sites: places,
           latitude: coordinates.latitude,
@@ -106,37 +118,58 @@ class PunchController {
         isClockingIn: isClockingIn,
         locationFailure: failure,
         geofence: geofence,
+        face: face,
       );
     }
   }
 
-  Future<GeofenceState> _currentGeofence(GeofenceState fallback) async {
+  Future<({GeofenceState geofence, FaceStatus face})> _currentHome(
+    GeofenceState fallback,
+  ) async {
     try {
-      return (await _ref.read(homeApiProvider).fetch()).geofence;
+      final home = await _ref.read(homeApiProvider).fetch();
+      return (geofence: home.geofence, face: home.face);
     } catch (_) {
-      return fallback;
+      return (geofence: fallback, face: FaceStatus.off);
     }
   }
 
   /// Sends the punch, then drops the screens whose data it just changed.
-  Future<void> submit(PunchPreparation preparation) async {
+  ///
+  /// [face] is the live check's two photos when the server wants one; they go
+  /// with the punch and the server alone decides whether they pass.
+  Future<void> submit(PunchPreparation preparation, {FaceFrames? face}) async {
     final dio = _ref.read(apiClientProvider).dio;
     final path = preparation.isClockingIn
         ? '/attendance/clock-in/'
         : '/attendance/clock-out/';
 
     try {
+      final fields = <String, dynamic>{
+        // Sent when there is a fence; the server re-checks them and is the
+        // authority. Omitted entirely when there is no fence, rather than
+        // sent as nulls the server would have to interpret.
+        if (preparation.coordinates != null) ...{
+          'latitude': preparation.coordinates!.latitude,
+          'longitude': preparation.coordinates!.longitude,
+        },
+      };
       final response = await dio.post<dynamic>(
         path,
-        data: {
-          // Sent when there is a fence; the server re-checks them and is the
-          // authority. Omitted entirely when there is no fence, rather than
-          // sent as nulls the server would have to interpret.
-          if (preparation.coordinates != null) ...{
-            'latitude': preparation.coordinates!.latitude,
-            'longitude': preparation.coordinates!.longitude,
-          },
-        },
+        data: face == null
+            ? fields
+            : FormData.fromMap({
+                ...fields,
+                'face_image': MultipartFile.fromBytes(
+                  face.neutral,
+                  filename: 'face.jpg',
+                ),
+                'face_image_turn': MultipartFile.fromBytes(
+                  face.turned,
+                  filename: 'face_turn.jpg',
+                ),
+                'face_challenge': face.challenge,
+              }),
       );
       // Clock-in answers 200 with {"error": "..."} when the employee has no
       // work information. That is a refusal, not a saved punch.
@@ -146,6 +179,8 @@ class PunchController {
         throw ApiUnknown(refused.trim());
       }
     } on DioException catch (e) {
+      final refusal = FaceRefusal.fromResponse(e.response);
+      if (refusal != null && refusal.code.startsWith('face_')) throw refusal;
       final failure = e.error;
       final apiFailure = failure is ApiFailure ? failure : const ApiUnknown();
       // Clock-out's API calls the web view. That view writes the punch, then

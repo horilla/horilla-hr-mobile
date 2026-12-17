@@ -7,6 +7,8 @@ import '../../../core/api/server_mode.dart';
 import '../../../core/auth/biometric_lock.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/theme/tokens.dart';
+import '../../facedetection/data/face_models.dart';
+import '../../facedetection/data/facedetection_api.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_primitives.dart';
 import '../../../shared/widgets/app_top_bar.dart';
@@ -24,6 +26,7 @@ class MeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider);
+    final face = ref.watch(faceStatusProvider).value ?? FaceStatus.off;
     final version = ref.watch(_appVersionProvider).value;
     final canEdit = ref.watch(canEditProfileProvider);
     final biometricAvailable =
@@ -135,12 +138,24 @@ class MeScreen extends ConsumerWidget {
                         label: 'Notifications',
                         onTap: () => context.go('/home/notifications'),
                       ),
-                      if (session != null && session.faceDetectionEnabled) ...[
+                      if (face.enabled) ...[
                         const Divider(height: 1, color: AppColors.line2),
                         _Row(
-                          label: 'Face ID enrolment',
-                          onTap: () => context.push('/me/face-enrolment'),
+                          label: 'Face Registration',
+                          value: face.statusLabel.isEmpty
+                              ? null
+                              : face.statusLabel,
+                          onTap: () => context.push('/me/face-registration'),
                         ),
+                        if (face.canAuthorize &&
+                            face.authorizationRequired &&
+                            !face.assisted) ...[
+                          const Divider(height: 1, color: AppColors.line2),
+                          _Row(
+                            label: 'Face Registration Requests',
+                            onTap: () => context.push('/me/face-approvals'),
+                          ),
+                        ],
                       ],
                       if (biometricAvailable) ...[
                         const Divider(height: 1, color: AppColors.line2),

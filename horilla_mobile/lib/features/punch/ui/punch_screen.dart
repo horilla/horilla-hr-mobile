@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/api/api_failure.dart';
-import '../../../core/auth/session.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_top_bar.dart';
 import '../../../shared/widgets/hold_to_confirm_button.dart';
 import '../../../shared/widgets/pressable.dart';
 import '../../../shared/widgets/toast.dart';
+import '../../facedetection/data/face_models.dart';
 import '../../home/data/home_models.dart';
 import '../../home/ui/live_clock.dart';
 import '../data/punch_controller.dart';
@@ -83,15 +83,46 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
   /// the punch through via that screen's own skip button, so hardware never
   /// blocks the one action this whole screen exists for.
   Future<void> _confirmThenSubmit() async {
-    final session = ref.read(sessionProvider);
-    if (session != null && session.faceDetectionEnabled) {
-      final confirmed = await context.push<bool>('/punch/face-check');
-      if (confirmed != true) return;
+    final face = _preparation?.face ?? FaceStatus.off;
+    FaceFrames? frames;
+    if (face.required) {
+      if (!face.isRegistered) {
+        // Nothing to compare against yet: registering comes first.
+        final go = await _askToRegister();
+        if (go && mounted) await context.push('/me/face-registration');
+        return;
+      }
+      frames = await context.push<FaceFrames>('/punch/face-check');
+      if (frames == null) return;
     }
-    await _submit();
+    await _submit(frames);
   }
 
-  Future<void> _submit() async {
+  Future<bool> _askToRegister() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Register Your Face First'),
+        content: const Text(
+          'Your Company Checks Your Face When You Punch, And You Have Not '
+          'Registered One Yet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Not Now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Register'),
+          ),
+        ],
+      ),
+    );
+    return go ?? false;
+  }
+
+  Future<void> _submit([FaceFrames? frames]) async {
     final preparation = _preparation;
     // _confirmedAt: the punch already landed. A late second call from the
     // same hold must not surface "Already clocked-out" over the success.
@@ -108,7 +139,7 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
     });
 
     try {
-      await ref.read(punchControllerProvider).submit(preparation);
+      await ref.read(punchControllerProvider).submit(preparation, face: frames);
       final at = DateFormat('HH:mm').format(DateTime.now());
       ref
           .read(toastProvider.notifier)
@@ -123,6 +154,10 @@ class _PunchScreenState extends ConsumerState<PunchScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 900));
       if (mounted) context.pop(true);
       return;
+    } on FaceRefusal catch (refusal) {
+      if (mounted && _confirmedAt == null) {
+        setState(() => _error = refusal.message);
+      }
     } on ApiFailure catch (failure) {
       // Stays on screen, in words, until acted on: the punch did not
       // register, and a toast that scrolls away is how people go home

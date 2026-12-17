@@ -19,25 +19,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:horilla_mobile/core/theme/app_theme.dart';
+import 'package:horilla_mobile/features/facedetection/data/face_models.dart';
 import 'package:horilla_mobile/features/home/data/home_models.dart';
 import 'package:horilla_mobile/features/punch/data/punch_controller.dart';
 import 'package:horilla_mobile/features/punch/ui/punch_screen.dart';
 import 'package:horilla_mobile/l10n/app_localizations.dart';
+import 'package:horilla_mobile/shared/widgets/app_button.dart';
 import 'package:horilla_mobile/shared/widgets/hold_to_confirm_button.dart';
 
 /// Public API only: PunchController's network call is private to the app's
 /// library, so faking it here can't accidentally exercise it.
 class _FakePunchController implements PunchController {
+  _FakePunchController({this.face = FaceStatus.off});
+
+  final FaceStatus face;
   int submitCalls = 0;
 
   @override
   Future<PunchPreparation> prepare({
     required bool isClockingIn,
     required GeofenceState geofence,
-  }) async => PunchPreparation(isClockingIn: isClockingIn);
+  }) async => PunchPreparation(isClockingIn: isClockingIn, face: face);
 
   @override
-  Future<void> submit(PunchPreparation preparation) async {
+  Future<void> submit(PunchPreparation preparation, {FaceFrames? face}) async {
     submitCalls++;
     // A second call is exactly the server behaviour this bug produced: the
     // real endpoint has no queue, so calling it twice for one hold is the
@@ -48,7 +53,11 @@ class _FakePunchController implements PunchController {
   }
 }
 
-Future<void> _pumpPunch(WidgetTester tester, _FakePunchController fake) async {
+Future<void> _pumpPunch(
+  WidgetTester tester,
+  _FakePunchController fake, {
+  bool isClockingIn = false,
+}) async {
   tester.view.physicalSize = const Size(402 * 3, 874 * 3);
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
@@ -64,10 +73,10 @@ Future<void> _pumpPunch(WidgetTester tester, _FakePunchController fake) async {
       GoRoute(path: '/home', builder: (_, _) => const Text('HOME')),
       GoRoute(
         path: '/punch',
-        builder: (_, _) => const PunchScreen(
-          isClockingIn: false,
-          geofence: GeofenceState(enabled: false),
-          today: TodayTotals(
+        builder: (_, _) => PunchScreen(
+          isClockingIn: isClockingIn,
+          geofence: const GeofenceState(enabled: false),
+          today: const TodayTotals(
             worked: '06:42:02',
             breakTime: '00:32:00',
             overtime: '00:00:00',
@@ -128,6 +137,35 @@ Future<void> pumpTicks(
 }
 
 void main() {
+  testWidgets(
+    'a face check that needs a registered face asks to register first',
+    (tester) async {
+      final fake = _FakePunchController(
+        face: const FaceStatus(enabled: true, required: true),
+      );
+      await _pumpPunch(tester, fake, isClockingIn: true);
+
+      await tester.tap(find.widgetWithText(AppButton, 'Check in'));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Register Your Face First'), findsOneWidget);
+      expect(fake.submitCalls, 0);
+    },
+  );
+
+  testWidgets('with no face check the punch goes straight through', (
+    tester,
+  ) async {
+    final fake = _FakePunchController();
+    await _pumpPunch(tester, fake, isClockingIn: true);
+
+    await tester.tap(find.widgetWithText(AppButton, 'Check in'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(fake.submitCalls, 1);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets(
     'a completed check-out shows a confirmed state before the screen changes',
     (tester) async {

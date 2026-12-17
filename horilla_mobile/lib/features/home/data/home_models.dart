@@ -8,6 +8,7 @@ library;
 
 import '../../approvals/data/approval_models.dart';
 import '../../auth/data/auth_models.dart';
+import '../../facedetection/data/face_models.dart';
 
 class PunchState {
   const PunchState({
@@ -324,6 +325,7 @@ class HomeData {
     required this.unreadNotifications,
     this.announcement,
     this.pendingApprovals,
+    this.face = FaceStatus.off,
   });
 
   final SignedInUser user;
@@ -338,6 +340,9 @@ class HomeData {
   /// Null on a server before PR #3407 -- the Home approvals band falls back
   /// to counting the full inbox client-side when this is absent.
   final PendingApprovals? pendingApprovals;
+
+  /// Face detection as it stands for this person now; off on an older server.
+  final FaceStatus face;
 
   static HomeData fromJson(Map<String, dynamic> json) {
     Map<String, dynamic>? sub(String key) => json[key] is Map<String, dynamic>
@@ -361,6 +366,7 @@ class HomeData {
           : 0,
       announcement: AnnouncementSummary.fromJson(sub('announcement')),
       pendingApprovals: PendingApprovals.fromJson(json['pending_approvals']),
+      face: FaceStatus.fromJson(json['face']),
     );
   }
 }
