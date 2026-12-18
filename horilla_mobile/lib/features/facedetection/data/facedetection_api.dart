@@ -106,19 +106,24 @@ class FacedetectionApi {
   });
 
   /// A manager signs in on this phone. The password is sent once, over the
-  /// session's connection, and never kept; what comes back is a one-time grant.
-  Future<String> authorize({
+  /// session's connection, and never kept. With [requestId] (the scan waiting
+  /// for verification) the registration is finished; without it a one-time
+  /// grant comes back.
+  Future<FaceAuthorization> authorize({
     required String username,
     required String password,
+    int? requestId,
   }) => _run(() async {
     final response = await _dio.post<dynamic>(
       _url('registration/authorize/'),
-      data: {'username': username, 'password': password},
+      data: {
+        'username': username,
+        'password': password,
+        'request_id': ?requestId,
+      },
     );
-    final data = response.data;
-    final grant = data is Map ? data['grant'] : null;
-    if (grant is! String) throw const ApiUnknown();
-    return grant;
+    return FaceAuthorization.fromJson(response.data) ??
+        (throw const ApiUnknown());
   });
 
   /// A one-time prompt for the manager's own live check on this phone.
@@ -134,10 +139,11 @@ class FacedetectionApi {
   });
 
   /// A manager proves who they are with their own face. The server matches it
-  /// to the manager's registered face and returns the same one-time grant.
-  Future<String> authorizeWithFace({
+  /// to the manager's registered face; the answer is as for [authorize].
+  Future<FaceAuthorization> authorizeWithFace({
     required String username,
     required FaceFrames frames,
+    int? requestId,
   }) => _run(() async {
     final response = await _dio.post<dynamic>(
       _url('registration/authorize/'),
@@ -152,12 +158,11 @@ class FacedetectionApi {
           filename: 'face_turn.jpg',
         ),
         'challenge': frames.challenge,
+        'request_id': ?requestId,
       }),
     );
-    final data = response.data;
-    final grant = data is Map ? data['grant'] : null;
-    if (grant is! String) throw const ApiUnknown();
-    return grant;
+    return FaceAuthorization.fromJson(response.data) ??
+        (throw const ApiUnknown());
   });
 
   Future<List<PendingRegistration>> pending() => _run(() async {

@@ -1,9 +1,10 @@
 /// Registering your face: where you stand, and the next step the server allows.
 ///
 /// What is offered depends on the company's policy, all read from the server:
-/// register straight away, ask a manager to sign in on this phone, or send a
-/// request and wait for approval. The app never decides who may register -- the
-/// server refuses a capture that was not authorized.
+/// register straight away, scan and then let a manager verify on this phone
+/// (by password or by their own face, as the company allows), or send a request
+/// and wait for approval. The app never decides who may register -- the server
+/// keeps a scan out of use until it is authorized.
 library;
 
 import 'package:flutter/material.dart';
@@ -31,8 +32,6 @@ class FaceRegistrationScreen extends ConsumerStatefulWidget {
 
 class _FaceRegistrationScreenState
     extends ConsumerState<FaceRegistrationScreen> {
-  /// One-time token from a manager's sign-in on this phone; lives only here.
-  String? _grant;
   bool _busy = false;
   String? _error;
 
@@ -44,6 +43,10 @@ class _FaceRegistrationScreenState
     try {
       await action();
     } on FaceRefusal catch (refusal) {
+      // The company's rules changed under this screen: show what is allowed now.
+      if (refusal.code == 'authorization_required') {
+        ref.invalidate(faceStatusProvider);
+      }
       if (mounted) setState(() => _error = refusal.message);
     } on ApiFailure catch (failure) {
       if (mounted) setState(() => _error = failure.message);
@@ -57,12 +60,17 @@ class _FaceRegistrationScreenState
       '/me/face-registration/capture',
     );
     if (frames == null || !mounted) return;
+    int? held;
     await _guard(() async {
-      await ref.read(facedetectionApiProvider).register(frames, grant: _grant);
-      _grant = null;
-      ref.read(toastProvider.notifier).show('Face Registered');
+      final status = await ref.read(facedetectionApiProvider).register(frames);
+      held = status.pendingVerificationId;
+      if (held == null) {
+        ref.read(toastProvider.notifier).show('Face Registered');
+      }
       ref.invalidate(faceStatusProvider);
     });
+    // Manager-assisted: the scan is good, now a manager verifies it.
+    if (held != null && mounted) await _verifyWithManager(held!);
   }
 
   Future<void> _request() => _guard(() async {
@@ -71,34 +79,42 @@ class _FaceRegistrationScreenState
     ref.invalidate(faceStatusProvider);
   });
 
-  Future<void> _managerSignIn() async {
+  /// After the scan: the manager (or an admin) verifies on this phone, by
+  /// password or by their own face, whichever the company allows.
+  Future<void> _verifyWithManager(int requestId) async {
     final status = ref.read(faceStatusProvider).value ?? FaceStatus.off;
     final choice = await showModalBottomSheet<_ManagerChoice>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       builder: (_) => _ManagerSignIn(
+        requestId: requestId,
         allowPassword: status.authorizePassword,
         allowFace: status.authorizeFace,
       ),
     );
     if (choice == null || !mounted) return;
-    var grant = choice.grant;
-    if (grant == null) {
+    var done = choice.registered;
+    if (!done) {
       final frames = await context.push<FaceFrames>(
         '/me/face-registration/manager-face',
         extra: choice.username,
       );
       if (frames == null || !mounted) return;
       await _guard(() async {
-        grant = await ref
+        final result = await ref
             .read(facedetectionApiProvider)
-            .authorizeWithFace(username: choice.username, frames: frames);
+            .authorizeWithFace(
+              username: choice.username,
+              frames: frames,
+              requestId: requestId,
+            );
+        done = result.registered;
       });
-      if (grant == null || !mounted) return;
     }
-    setState(() => _grant = grant);
-    await _capture();
+    if (!mounted) return;
+    if (done) ref.read(toastProvider.notifier).show('Face Registered');
+    ref.invalidate(faceStatusProvider);
   }
 
   @override
@@ -138,7 +154,7 @@ class _FaceRegistrationScreenState
         child: Text('Face Detection Is Not Turned On For Your Company.'),
       );
     }
-    final canStart = status.canRegister || _grant != null;
+    final canStart = status.canRegister;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -197,8 +213,39 @@ class _FaceRegistrationScreenState
     final startLabel = status.isRegistered
         ? 'Register Again'
         : 'Start Face Registration';
+    final held = status.pendingVerificationId;
+    if (held != null) {
+      return [
+        const AppCard(
+          child: Text(
+            'Your Face Is Scanned. A Manager Or An Admin Now Verifies It On '
+            'This Phone, By Password Or By Their Own Face.',
+          ),
+        ),
+        const SizedBox(height: AppSpace.x12),
+        AppButton(
+          label: 'Verify With Manager',
+          onPressed: _busy ? null : () => _verifyWithManager(held),
+        ),
+        const SizedBox(height: AppSpace.x10),
+        AppButton(
+          label: 'Scan Again',
+          tone: AppButtonTone.outlinedDanger,
+          onPressed: _busy ? null : _capture,
+        ),
+      ];
+    }
     if (canStart) {
       return [
+        if (status.authorizationRequired && status.assisted) ...[
+          const AppCard(
+            child: Text(
+              'Scan Your Face First. Then Your Manager Or An Admin Verifies '
+              'It On This Phone To Finish.',
+            ),
+          ),
+          const SizedBox(height: AppSpace.x12),
+        ],
         AppButton(
           label: _busy ? 'Please Wait…' : startLabel,
           onPressed: _busy ? null : _capture,
@@ -206,22 +253,6 @@ class _FaceRegistrationScreenState
       ];
     }
     if (status.authorizationRequired) {
-      if (status.assisted) {
-        return [
-          const AppCard(
-            child: Text(
-              'Manager Authorization Required. Your Manager Or An Admin '
-              'Signs In Or Verifies Their Face On This Phone To Let You '
-              'Register.',
-            ),
-          ),
-          const SizedBox(height: AppSpace.x12),
-          AppButton(
-            label: 'Authorize With Manager',
-            onPressed: _busy ? null : _managerSignIn,
-          ),
-        ];
-      }
       if (status.registration == FaceRegistration.requested) {
         return [
           const AppCard(
@@ -249,21 +280,26 @@ class _FaceRegistrationScreenState
   }
 }
 
-/// What the manager chose: a grant already obtained with a password, or just
-/// their username when they will verify their face next.
+/// What the manager did: finished the registration with a password, or just
+/// gave their username to verify with their face next.
 class _ManagerChoice {
-  const _ManagerChoice(this.username, {this.grant});
+  const _ManagerChoice(this.username, {this.registered = false});
 
   final String username;
-  final String? grant;
+  final bool registered;
 }
 
-/// A manager proves who they are on the employee's phone, with a password or
-/// their own face. The password goes to the server once and is dropped with
-/// this sheet.
+/// The manager (or an admin) verifies the scan on the employee's phone with
+/// the method the company allows. The password goes to the server once and is
+/// dropped with this sheet.
 class _ManagerSignIn extends ConsumerStatefulWidget {
-  const _ManagerSignIn({required this.allowPassword, required this.allowFace});
+  const _ManagerSignIn({
+    required this.requestId,
+    required this.allowPassword,
+    required this.allowFace,
+  });
 
+  final int requestId;
   final bool allowPassword;
   final bool allowFace;
 
@@ -274,6 +310,7 @@ class _ManagerSignIn extends ConsumerStatefulWidget {
 class _ManagerSignInState extends ConsumerState<_ManagerSignIn> {
   final _username = TextEditingController();
   final _password = TextEditingController();
+  late bool _byPassword = widget.allowPassword;
   bool _busy = false;
   String? _error;
 
@@ -285,19 +322,30 @@ class _ManagerSignInState extends ConsumerState<_ManagerSignIn> {
   }
 
   Future<void> _submit() async {
+    final username = _username.text.trim();
+    if (username.isEmpty) {
+      setState(() => _error = 'Enter The Manager Username First.');
+      return;
+    }
+    if (!_byPassword) {
+      Navigator.of(context).pop(_ManagerChoice(username));
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final grant = await ref
+      await ref
           .read(facedetectionApiProvider)
-          .authorize(username: _username.text.trim(), password: _password.text);
+          .authorize(
+            username: username,
+            password: _password.text,
+            requestId: widget.requestId,
+          );
       _password.clear();
       if (mounted) {
-        Navigator.of(
-          context,
-        ).pop(_ManagerChoice(_username.text.trim(), grant: grant));
+        Navigator.of(context).pop(_ManagerChoice(username, registered: true));
       }
     } on FaceRefusal catch (refusal) {
       if (mounted) setState(() => _error = refusal.message);
@@ -308,17 +356,9 @@ class _ManagerSignInState extends ConsumerState<_ManagerSignIn> {
     }
   }
 
-  void _useFace() {
-    final username = _username.text.trim();
-    if (username.isEmpty) {
-      setState(() => _error = 'Enter The Manager Username First.');
-      return;
-    }
-    Navigator.of(context).pop(_ManagerChoice(username));
-  }
-
   @override
   Widget build(BuildContext context) {
+    final both = widget.allowPassword && widget.allowFace;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpace.screen,
@@ -330,26 +370,49 @@ class _ManagerSignInState extends ConsumerState<_ManagerSignIn> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Manager Sign-In', style: AppText.cardTitle),
+          Text('Manager Verification', style: AppText.cardTitle),
           const SizedBox(height: AppSpace.x6),
           Text(
-            'The Manager Proves Who They Are With Their Own Account. The '
-            'Server Checks It And Nothing Is Kept On This Phone.',
+            'A Manager Or An Admin Verifies This Registration With Their Own '
+            'Account. The Server Checks It And Nothing Is Kept On This Phone.',
             style: AppText.meta,
           ),
           const SizedBox(height: AppSpace.x14),
+          if (both) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Center(child: Text('Password')),
+                    selected: _byPassword,
+                    onSelected: (_) => setState(() => _byPassword = true),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.x10),
+                Expanded(
+                  child: ChoiceChip(
+                    label: const Center(child: Text('Manager Face')),
+                    selected: !_byPassword,
+                    onSelected: (_) => setState(() => _byPassword = false),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.x14),
+          ],
           AppInsetField(
             label: 'Manager Username',
             controller: _username,
             autofillHints: const [AutofillHints.username],
           ),
-          const SizedBox(height: AppSpace.x12),
-          if (widget.allowPassword)
+          if (_byPassword) ...[
+            const SizedBox(height: AppSpace.x12),
             AppInsetField(
               label: 'Manager Password',
               controller: _password,
               obscureText: true,
             ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: AppSpace.x12),
             Text(
@@ -358,18 +421,14 @@ class _ManagerSignInState extends ConsumerState<_ManagerSignIn> {
             ),
           ],
           const SizedBox(height: AppSpace.x14),
-          if (widget.allowPassword)
-            AppButton(
-              label: _busy ? 'Checking…' : 'Authorize With Password',
-              onPressed: _busy ? null : _submit,
-            ),
-          if (widget.allowPassword && widget.allowFace)
-            const SizedBox(height: AppSpace.x12),
-          if (widget.allowFace)
-            AppButton(
-              label: 'Verify Manager Face',
-              onPressed: _busy ? null : _useFace,
-            ),
+          AppButton(
+            label: _busy
+                ? 'Checking…'
+                : _byPassword
+                ? 'Verify With Password'
+                : 'Continue To Face Check',
+            onPressed: _busy ? null : _submit,
+          ),
         ],
       ),
     );

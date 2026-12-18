@@ -40,6 +40,8 @@ class FaceStatus {
     this.canAuthorize = false,
     this.authorizePassword = true,
     this.authorizeFace = true,
+    this.pendingVerificationId,
+    this.approveOnMobile = true,
   });
 
   /// Face detection is off, or the server has none.
@@ -70,6 +72,12 @@ class FaceStatus {
   final bool authorizePassword;
   final bool authorizeFace;
 
+  /// A scan taken here that a manager still has to verify (manager-assisted).
+  final int? pendingVerificationId;
+
+  /// The company lets requests be approved from the app.
+  final bool approveOnMobile;
+
   bool get isRegistered => registration == FaceRegistration.registered;
   bool get assisted => authorizationMethod != 'request';
 
@@ -92,7 +100,31 @@ class FaceStatus {
       canAuthorize: json['can_authorize'] == true,
       authorizePassword: json['authorize_password'] != false,
       authorizeFace: json['authorize_face'] != false,
+      pendingVerificationId: json['pending_verification'] is Map
+          ? (json['pending_verification'] as Map)['id'] as int?
+          : null,
+      approveOnMobile: json['approve_on_mobile'] != false,
     );
+  }
+}
+
+/// What a manager's sign-in or face check on this phone came to: a one-time
+/// grant for a capture to follow, or the registration finished.
+@immutable
+class FaceAuthorization {
+  const FaceAuthorization({this.grant, this.registered = false});
+
+  final String? grant;
+  final bool registered;
+
+  static FaceAuthorization? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final grant = json['grant'];
+    if (grant is String) return FaceAuthorization(grant: grant);
+    if (json['registered'] == true) {
+      return const FaceAuthorization(registered: true);
+    }
+    return null;
   }
 }
 

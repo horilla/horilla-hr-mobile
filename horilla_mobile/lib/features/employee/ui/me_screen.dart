@@ -149,7 +149,8 @@ class MeScreen extends ConsumerWidget {
                         ),
                         if (face.canAuthorize &&
                             face.authorizationRequired &&
-                            !face.assisted) ...[
+                            !face.assisted &&
+                            face.approveOnMobile) ...[
                           const Divider(height: 1, color: AppColors.line2),
                           _Row(
                             label: 'Face Registration Requests',

@@ -45,6 +45,31 @@ void main() {
       expect(FaceStatus.fromJson({'enabled': true}).assisted, isTrue);
     });
 
+    test(
+      'a scan waiting for a manager is read, and approval defaults to the app',
+      () {
+        final plain = FaceStatus.fromJson({'enabled': true});
+        expect(plain.pendingVerificationId, isNull);
+        expect(plain.approveOnMobile, isTrue);
+        final waiting = FaceStatus.fromJson({
+          'enabled': true,
+          'pending_verification': {'id': 7, 'expires_in': 900},
+          'approve_on_mobile': false,
+        });
+        expect(waiting.pendingVerificationId, 7);
+        expect(waiting.approveOnMobile, isFalse);
+      },
+    );
+
+    test('a manager check ends in a grant or a finished registration', () {
+      expect(FaceAuthorization.fromJson({'grant': 'abc'})?.grant, 'abc');
+      expect(
+        FaceAuthorization.fromJson({'registered': true})?.registered,
+        isTrue,
+      );
+      expect(FaceAuthorization.fromJson({'detail': 'x'}), isNull);
+    });
+
     test('a manager may authorize by password and by face unless told not', () {
       final both = FaceStatus.fromJson({'enabled': true});
       expect(both.authorizePassword && both.authorizeFace, isTrue);
