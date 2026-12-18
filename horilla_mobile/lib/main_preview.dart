@@ -39,6 +39,13 @@ import 'features/approvals/data/approval_models.dart';
 import 'features/approvals/data/approvals_api.dart';
 import 'features/team/data/team_api.dart';
 import 'features/team/data/team_models.dart';
+import 'features/facedetection/data/face_models.dart';
+import 'features/facedetection/data/facedetection_api.dart';
+import 'features/helpdesk/data/helpdesk_api.dart';
+import 'features/helpdesk/data/ticket_models.dart';
+import 'features/roster/data/roster_api.dart';
+import 'features/roster/data/roster_models.dart';
+import 'preview_faces.dart';
 
 final _sampleHome = HomeData(
   user: const SignedInUser(id: 1, fullName: 'Nisha Prakash'),
@@ -346,9 +353,163 @@ final List<Override> previewOverrides = [
       orElse: () => _sampleAnnouncements.first,
     ),
   ),
+  ticketsProvider.overrideWith((ref) async => _sampleTickets),
+  ticketProvider.overrideWith(
+    (ref, id) async => _sampleTickets.firstWhere(
+      (t) => t.id == id,
+      orElse: () => _sampleTickets.first,
+    ),
+  ),
+  ticketCommentsProvider.overrideWith((ref, id) async => _sampleComments),
+  ticketOptionsProvider.overrideWith((ref) async => _sampleTicketOptions),
+  rosterApiProvider.overrideWithValue(_PreviewRosterApi()),
+  faceStatusProvider.overrideWith((ref) async => _sampleFace),
+  pendingRegistrationsProvider.overrideWith((ref) async => _samplePending),
+  requestPhotoProvider.overrideWith(
+    (ref, id) async => id.isEven ? previewFaceB : previewFaceA,
+  ),
   sessionRestoreProvider.overrideWith((ref) async {}),
   sessionProvider.overrideWith(_PreviewSession.new),
 ];
+
+const _sampleFace = FaceStatus(
+  enabled: true,
+  required: true,
+  canRegister: true,
+  authorizationRequired: true,
+  canAuthorize: true,
+  statusLabel: 'Not Registered',
+);
+
+final _samplePending = [
+  PendingRegistration(
+    id: 11,
+    employee: 'Arun Menon',
+    requestedAt: DateTime.now().subtract(const Duration(hours: 2)),
+    hasPhoto: true,
+  ),
+  PendingRegistration(
+    id: 12,
+    employee: 'Priya Nair',
+    requestedAt: DateTime.now().subtract(const Duration(hours: 5)),
+    hasPhoto: true,
+  ),
+];
+
+final _sampleTickets = [
+  Ticket(
+    id: 101,
+    title: 'Laptop battery drains within an hour',
+    description:
+        'The battery drops from full to empty in about an hour, even with '
+        'nothing running. It started after last week\'s update.',
+    status: TicketStatus.inProgress,
+    priority: TicketPriority.high,
+    code: 'IT-101',
+    typeTitle: 'IT Support',
+    ownerId: 1,
+    ownerName: 'Nisha Prakash',
+    raisedOn: 'IT Department',
+    assignedTo: const ['David Cole'],
+    allowedStatuses: const [TicketStatus.resolved, TicketStatus.canceled],
+    createdDate: DateTime.now().subtract(const Duration(days: 2)),
+    deadline: DateTime.now().add(const Duration(days: 3)),
+  ),
+  Ticket(
+    id: 102,
+    title: 'Access to the shared finance folder',
+    description: 'Need read access to the Q3 reports folder.',
+    status: TicketStatus.newTicket,
+    priority: TicketPriority.medium,
+    code: 'ACC-102',
+    typeTitle: 'Access',
+    ownerId: 1,
+    ownerName: 'Nisha Prakash',
+    raisedOn: 'Finance',
+    createdDate: DateTime.now().subtract(const Duration(hours: 6)),
+  ),
+  Ticket(
+    id: 103,
+    title: 'Desk phone has no dial tone',
+    description: 'The phone at desk 14 is dead.',
+    status: TicketStatus.resolved,
+    priority: TicketPriority.low,
+    code: 'IT-103',
+    typeTitle: 'IT Support',
+    ownerId: 1,
+    ownerName: 'Nisha Prakash',
+    raisedOn: 'IT Department',
+    assignedTo: const ['David Cole'],
+    createdDate: DateTime.now().subtract(const Duration(days: 9)),
+    resolvedDate: DateTime.now().subtract(const Duration(days: 7)),
+  ),
+];
+
+final _sampleComments = [
+  TicketComment(
+    id: 1,
+    text: 'Could you tell me the laptop model and when the update ran?',
+    authorId: 5,
+    authorName: 'David Cole',
+    date: DateTime.now().subtract(const Duration(days: 1, hours: 4)),
+  ),
+  TicketComment(
+    id: 2,
+    text: 'It is the 14-inch model, and the update ran last Tuesday.',
+    authorId: 1,
+    authorName: 'Nisha Prakash',
+    date: DateTime.now().subtract(const Duration(days: 1, hours: 1)),
+  ),
+  TicketComment(
+    id: 3,
+    text: 'Thanks. I am sending a replacement battery to your desk today.',
+    authorId: 5,
+    authorName: 'David Cole',
+    date: DateTime.now().subtract(const Duration(hours: 3)),
+  ),
+];
+
+const _sampleTicketOptions = TicketOptions(
+  types: [NamedOption(1, 'IT Support'), NamedOption(2, 'Access')],
+  departments: [NamedOption(1, 'IT Department'), NamedOption(2, 'Finance')],
+  jobPositions: [],
+);
+
+/// A working week of the General shift, weekends off, and one holiday.
+class _PreviewRosterApi extends RosterApi {
+  _PreviewRosterApi() : super(Dio());
+
+  @override
+  Future<RosterWindow> fetch(DateTime start, DateTime end) async {
+    final days = <RosterDay>[];
+    for (var d = start; !d.isAfter(end); d = d.add(const Duration(days: 1))) {
+      final date = DateTime(d.year, d.month, d.day);
+      if (d.weekday >= 6) {
+        days.add(RosterDay(date: date, kind: RosterKind.weekOff));
+      } else if (d.day == 15) {
+        days.add(
+          RosterDay(
+            date: date,
+            kind: RosterKind.holiday,
+            holidayName: 'Founders Day',
+          ),
+        );
+      } else {
+        days.add(
+          RosterDay(
+            date: date,
+            kind: RosterKind.working,
+            shift: 'General',
+            start: '09:00',
+            end: '18:00',
+            minHours: '08:00',
+          ),
+        );
+      }
+    }
+    return RosterWindow(days: days);
+  }
+}
 
 void main() {
   runApp(ProviderScope(overrides: previewOverrides, child: const HorillaApp()));

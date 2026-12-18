@@ -31,6 +31,11 @@ const _shots = {
   'announcement': '/home/announcements/1',
   'notifications': '/home/notifications',
   'me': '/me',
+  'roster': '/time/roster',
+  'helpdesk': '/requests/helpdesk',
+  'ticket': '/requests/helpdesk/101',
+  'face-registration': '/me/face-registration',
+  'face-approvals': '/me/face-approvals',
 };
 
 Future<void> _loadFonts() async {
