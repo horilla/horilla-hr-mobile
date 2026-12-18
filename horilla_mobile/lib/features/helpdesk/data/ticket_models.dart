@@ -102,6 +102,7 @@ class Ticket {
     this.raisedOn,
     this.assignedTo = const [],
     this.attachments = const [],
+    this.allowedStatuses = const [],
     this.createdDate,
     this.resolvedDate,
     this.deadline,
@@ -123,6 +124,10 @@ class Ticket {
   final String? raisedOn;
   final List<String> assignedTo;
   final List<TicketAttachment> attachments;
+
+  /// What this person may move the ticket to, as the server says; empty when
+  /// they may not change it. The app offers Resolve and Close from this.
+  final List<TicketStatus> allowedStatuses;
   final DateTime? createdDate;
   final DateTime? resolvedDate;
   final DateTime? deadline;
@@ -154,6 +159,11 @@ class Ticket {
           for (final person in json['assigned_to'] as List) ?_name(person),
       ],
       attachments: _attachments(json['attachments']),
+      allowedStatuses: [
+        if (json['allowed_statuses'] is List)
+          for (final wire in json['allowed_statuses'] as List)
+            TicketStatus.fromWire(wire),
+      ],
       createdDate: _date(json['created_date']),
       resolvedDate: _date(json['resolved_date']),
       deadline: _date(json['deadline']),

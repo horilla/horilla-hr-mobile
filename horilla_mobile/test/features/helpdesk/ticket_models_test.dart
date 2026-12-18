@@ -35,6 +35,19 @@ void main() {
     expect(ticket.status, TicketStatus.newTicket);
   });
 
+  test('what this person may do with the ticket comes from the server', () {
+    final ticket = Ticket.fromJson({
+      'id': 5,
+      'title': 'Hi',
+      'allowed_statuses': ['resolved', 'canceled'],
+    })!;
+    expect(ticket.allowedStatuses, [
+      TicketStatus.resolved,
+      TicketStatus.canceled,
+    ]);
+    expect(Ticket.fromJson({'id': 6, 'title': 'Hi'})!.allowedStatuses, isEmpty);
+  });
+
   test('a row without an id or title is dropped', () {
     expect(Ticket.fromJson({'title': 'No id'}), isNull);
     expect(Ticket.fromJson('nope'), isNull);

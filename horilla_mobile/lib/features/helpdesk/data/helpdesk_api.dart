@@ -75,6 +75,20 @@ class HelpdeskApi {
     return failed;
   }
 
+  /// Moves the ticket to [status] (resolve or close from the app) and returns
+  /// it as the server now has it.
+  Future<Ticket> changeStatus(int id, TicketStatus status) async {
+    try {
+      final response = await _dio.put<dynamic>(
+        '/helpdesk/ticket/$id/status/',
+        data: {'status': status.wire},
+      );
+      return Ticket.fromJson(response.data) ?? (throw const ApiUnknown());
+    } on DioException catch (e) {
+      throw _failure(e);
+    }
+  }
+
   Future<TicketOptions> fetchOptions() async {
     try {
       final response = await _dio.get<dynamic>('/helpdesk/ticket-options/');

@@ -8,6 +8,7 @@ import '../../../core/api/attachment.dart';
 import '../../../core/auth/session.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../shared/attachment_picker.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_primitives.dart';
 import '../../../shared/widgets/app_top_bar.dart';
@@ -35,6 +36,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
   final _reply = TextEditingController();
   PickedAttachment? _file;
   bool _sending = false;
+  bool _changing = false;
   String? _error;
 
   @override
@@ -94,6 +96,48 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
     }
   }
 
+  Future<void> _change(Ticket ticket, TicketStatus target) async {
+    final closing = target == TicketStatus.canceled;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(closing ? 'Close This Ticket?' : 'Mark As Resolved?'),
+        content: Text(
+          closing
+              ? 'The Ticket Will Be Closed And No Longer Worked On.'
+              : 'Tell Everyone The Problem Is Solved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Not Now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(closing ? 'Close Ticket' : 'Resolve'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || _changing) return;
+    setState(() {
+      _changing = true;
+      _error = null;
+    });
+    try {
+      await ref.read(helpdeskApiProvider).changeStatus(ticket.id, target);
+      ref
+          .read(toastProvider.notifier)
+          .show(closing ? 'Ticket Closed' : 'Ticket Resolved');
+      ref.invalidate(ticketProvider(ticket.id));
+      ref.invalidate(ticketsProvider);
+    } on ApiFailure catch (failure) {
+      if (mounted) setState(() => _error = failure.message);
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
+
   Future<void> _refresh() async {
     ref.invalidate(ticketCommentsProvider(widget.ticketId));
     ref.invalidate(ticketProvider(widget.ticketId));
@@ -130,6 +174,18 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
                   ),
                   children: [
                     _Summary(ticket: t),
+                    if (t.allowedStatuses.any(
+                      (s) =>
+                          s == TicketStatus.resolved ||
+                          s == TicketStatus.canceled,
+                    )) ...[
+                      const SizedBox(height: AppSpace.x12),
+                      _CloseActions(
+                        ticket: t,
+                        busy: _changing,
+                        onChange: (target) => _change(t, target),
+                      ),
+                    ],
                     const SizedBox(height: AppSpace.x18),
                     const EyebrowLabel('Conversation'),
                     const SizedBox(height: AppSpace.x10),
@@ -159,6 +215,49 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Resolve and Close, offered only when the server says this person may.
+class _CloseActions extends StatelessWidget {
+  const _CloseActions({
+    required this.ticket,
+    required this.busy,
+    required this.onChange,
+  });
+
+  final Ticket ticket;
+  final bool busy;
+  final ValueChanged<TicketStatus> onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final canResolve = ticket.allowedStatuses.contains(TicketStatus.resolved);
+    final canClose = ticket.allowedStatuses.contains(TicketStatus.canceled);
+    return Row(
+      children: [
+        if (canResolve)
+          Expanded(
+            child: AppButton(
+              label: busy ? 'Please Wait…' : 'Resolve',
+              icon: Icons.check_circle_outline,
+              compact: true,
+              onPressed: busy ? null : () => onChange(TicketStatus.resolved),
+            ),
+          ),
+        if (canResolve && canClose) const SizedBox(width: AppSpace.x10),
+        if (canClose)
+          Expanded(
+            child: AppButton(
+              label: 'Close Ticket',
+              icon: Icons.highlight_off,
+              compact: true,
+              tone: AppButtonTone.outlinedDanger,
+              onPressed: busy ? null : () => onChange(TicketStatus.canceled),
+            ),
+          ),
+      ],
     );
   }
 }
