@@ -19,20 +19,34 @@ Horilla HR Mobile is the companion app for [Horilla HR](https://github.com/horil
 
 **For everyone**
 
-- **One-tap punch in and out**, with geofencing when your company uses it, and an optional face-presence check before a punch.
+- **One-tap punch in and out**, with geofencing when your company uses it and, where the company turns it on, a live face check before a punch (see [Face detection](#face-detection)).
 - **A live workday**: hours worked today, breaks and overtime, and a monthly hour account.
-- **Leave**: balances at a glance, a calendar-based apply flow that shows holidays, allocation requests, and the status of every request.
+- **Leave**: balances at a glance, a calendar-based apply flow that shows holidays, judges each request by the balance of its own dates and shows the forecast working, allocation requests, and the status of every request. Files can be attached to a request.
 - **Attendance corrections** for a missed or wrong punch, sent to your manager for approval.
-- **Requests**: shift and work-type changes, assets and expense claims.
-- **Payslips**: every month, with earnings and deductions broken down.
+- **My roster**: a calendar of your published shifts with their timings, on servers that have a roster.
+- **Requests**: shift and work-type changes, assets and expense claims, with attachments.
+- **Helpdesk**: raise a ticket, follow it, reply with attachments, and resolve or close your own tickets. Opening a ticket notification takes you straight to it.
+- **Payslips**: paged and searchable, with earnings, deductions, basic pay, loss of pay and salary adjustments broken down.
 - **Announcements**: the full company feed with an unread marker; opening one marks it read.
 - **Notifications and a people directory.**
 - **Biometric unlock**: Face ID or fingerprint to reopen the app.
+- **Fresh data**: a tab or screen reloads when you open it.
 
 **For managers**
 
 - **Approvals inbox**: leave, allocations, shift and work-type changes, attendance fixes and expenses in one queue, with a clash warning when a leave overlaps others in the team. Approve or reject in one tap, with a few seconds to undo.
 - **My team**: who has checked in, who is on leave, and which days this week the team is stretched thin.
+- **Face registration approvals**: approve or decline a team member's submitted face, with a look at the photo they sent, when your company approves from the app (see [Face detection](#face-detection)).
+- **Ticket handling**: with the right permission, resolve or close any ticket from the app.
+
+### Face detection
+
+When your company turns on face detection in Horilla, the app checks who is punching with a live face check. The server matches the face, so the phone never decides who someone is, and only a secure template is stored. Your company chooses how a new face is authorized:
+
+- **Manager-assisted**: you scan your face, then a manager or admin verifies it on your phone with their own password or their own face, whichever the company allows.
+- **Approval request**: you scan your face and the scan is sent to your manager automatically. You are registered when they approve it, in the app or on the web, wherever the company allows.
+
+The live check asks for a slight head turn to rule out a photo held up to the camera. Managers see waiting requests in the app, and on the web under Attendance, Face Registrations. If the phone's own face detector fails, the app asks the server to find the face in the frame instead.
 
 ## Screenshots
 
@@ -71,6 +85,12 @@ Servers older than Horilla 2.1.8 lack the API the app was designed around, so th
 - **Leave rejection happens on the web.** Horilla 1's reject endpoint updates the wrong person's leave balance, so the app does not call it. Approving works.
 - **Break time isn't shown**, because those servers don't report it.
 - Your role and permissions are read from the server's permission checks rather than a single manifest, and the home screen is assembled from several requests.
+
+Newer features only appear where the server has them, and an older server never sees an error for what it lacks:
+
+- **Face detection** reads as off when the server has no face endpoints, and punching works as before. A server from before scan-first verification keeps its own flow: a manager signs in on the phone before you scan, or you send a request first. Approving shows no photo there.
+- **Helpdesk** is shown only when the server reports the module. Resolve and Close appear only on tickets whose server says you may use them.
+- **My roster** is hidden on a server with no roster.
 
 Horilla 1.6.0 can't be used because of a sign-in bug in that release; update it to 1.6.1. Horilla 1.3 and earlier aren't supported.
 
@@ -112,12 +132,12 @@ horilla_mobile/lib/
 ├── core/        # API client, auth/session, router, theme tokens
 ├── shared/      # reusable widgets (cards, buttons, top bar, toasts)
 └── features/    # one folder per area; each has data/ (API + models) and ui/
-    ├── home/  attendance/  punch/  leave/  requests/  payroll/
-    ├── approvals/  team/  announcements/  notifications/
+    ├── home/  attendance/  punch/  leave/  requests/  roster/  payroll/
+    ├── approvals/  team/  announcements/  notifications/  helpdesk/
     └── employee/  facedetection/  auth/  shell/
 ```
 
-The app talks to Horilla's REST API at `/api/v1/` on Horilla 2.1.8 and later, and at the unversioned `/api/` on older servers. It decides which at sign-in from `/health/` and stores that choice with the session (`ServerMode`). Screens never branch on it; only the data layer does. Parsing is deliberately defensive, because real servers vary: fields go missing, blanks arrive where nulls were expected, and older versions lack some endpoints. Where an endpoint may not exist on an older server, the app falls back instead of failing.
+The app talks to Horilla's REST API at `/api/v1/` on Horilla 2.1.8 and later, and at the unversioned `/api/` on older servers. It decides which at sign-in from `/health/` and stores that choice with the session (`ServerMode`). Screens never branch on it; only the data layer does. Parsing is deliberately defensive, because real servers vary: fields go missing, blanks arrive where nulls were expected, and older versions lack some endpoints. Where an endpoint may not exist on an older server, the app falls back instead of failing: face detection reads as off, the roster and helpdesk entries are hidden, and face registration keeps the older sign-in and request flows.
 
 ### Checks
 
