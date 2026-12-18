@@ -177,6 +177,15 @@ class FacedetectionApi {
         .toList();
   });
 
+  /// The face photo a request carries, for the manager deciding it.
+  Future<Uint8List> requestPhoto(int id) => _run(() async {
+    final response = await _dio.get<List<int>>(
+      _url('registration/$id/photo/'),
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data ?? const []);
+  });
+
   Future<void> decide(int id, {required bool approve}) => _run(() async {
     await _dio.post<dynamic>(
       _url('registration/$id/decide/'),
@@ -205,6 +214,10 @@ final faceStatusProvider = FutureProvider<FaceStatus>((ref) async {
 });
 
 /// Registration requests waiting for the signed-in manager.
+final requestPhotoProvider = FutureProvider.autoDispose.family<Uint8List, int>(
+  (ref, id) => ref.watch(facedetectionApiProvider).requestPhoto(id),
+);
+
 final pendingRegistrationsProvider =
     FutureProvider.autoDispose<List<PendingRegistration>>(
       (ref) => ref.watch(facedetectionApiProvider).pending(),

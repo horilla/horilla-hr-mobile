@@ -218,11 +218,15 @@ class PendingRegistration {
     required this.id,
     required this.employee,
     this.requestedAt,
+    this.hasPhoto = false,
   });
 
   final int id;
   final String employee;
   final DateTime? requestedAt;
+
+  /// The request carries the face the employee scanned, which the manager can look at.
+  final bool hasPhoto;
 
   static PendingRegistration? fromJson(Object? json) {
     if (json is! Map || json['id'] is! int) return null;
@@ -231,6 +235,7 @@ class PendingRegistration {
       id: json['id'] as int,
       employee: json['employee'] is String ? json['employee'] as String : '',
       requestedAt: at is String ? DateTime.tryParse(at) : null,
+      hasPhoto: json['has_photo'] == true,
     );
   }
 }

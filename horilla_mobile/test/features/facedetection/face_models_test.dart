@@ -122,6 +122,16 @@ void main() {
     expect(item!.id, 4);
     expect(item.employee, 'Alice Doe');
     expect(item.requestedAt, isNotNull);
+    expect(item.hasPhoto, isFalse);
+  });
+
+  test('a pending request says when it carries a face photo', () {
+    final item = PendingRegistration.fromJson({
+      'id': 5,
+      'employee': 'Emily Carter',
+      'has_photo': true,
+    });
+    expect(item!.hasPhoto, isTrue);
   });
 
   group('FaceProbe', () {

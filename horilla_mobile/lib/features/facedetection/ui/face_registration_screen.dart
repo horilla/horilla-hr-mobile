@@ -65,19 +65,19 @@ class _FaceRegistrationScreenState
       final status = await ref.read(facedetectionApiProvider).register(frames);
       held = status.pendingVerificationId;
       if (held == null) {
-        ref.read(toastProvider.notifier).show('Face Registered');
+        ref
+            .read(toastProvider.notifier)
+            .show(
+              status.registration == FaceRegistration.requested
+                  ? 'Face Sent To Your Manager For Approval'
+                  : 'Face Registered',
+            );
       }
       ref.invalidate(faceStatusProvider);
     });
     // Manager-assisted: the scan is good, now a manager verifies it.
     if (held != null && mounted) await _verifyWithManager(held!);
   }
-
-  Future<void> _request() => _guard(() async {
-    await ref.read(facedetectionApiProvider).requestRegistration();
-    ref.read(toastProvider.notifier).show('Request Sent To Your Manager');
-    ref.invalidate(faceStatusProvider);
-  });
 
   /// After the scan: the manager (or an admin) verifies on this phone, by
   /// password or by their own face, whichever the company allows.
@@ -235,6 +235,27 @@ class _FaceRegistrationScreenState
         ),
       ];
     }
+    if (status.authorizationRequired &&
+        !status.assisted &&
+        status.registration == FaceRegistration.requested) {
+      // Approval request: the scan was sent by itself, nothing more to tap.
+      return [
+        const AppCard(
+          child: Text(
+            'Your Face Was Sent To Your Manager For Approval. It Is '
+            'Registered As Soon As They Approve. Pull Down To Refresh.',
+          ),
+        ),
+        if (canStart) ...[
+          const SizedBox(height: AppSpace.x10),
+          AppButton(
+            label: 'Scan Again',
+            tone: AppButtonTone.outlinedDanger,
+            onPressed: _busy ? null : _capture,
+          ),
+        ],
+      ];
+    }
     if (canStart) {
       return [
         if (status.authorizationRequired && status.assisted) ...[
@@ -246,33 +267,18 @@ class _FaceRegistrationScreenState
           ),
           const SizedBox(height: AppSpace.x12),
         ],
+        if (status.authorizationRequired && !status.assisted) ...[
+          const AppCard(
+            child: Text(
+              'Scan Your Face. It Is Sent To Your Manager Automatically For '
+              'Approval.',
+            ),
+          ),
+          const SizedBox(height: AppSpace.x12),
+        ],
         AppButton(
           label: _busy ? 'Please Wait…' : startLabel,
           onPressed: _busy ? null : _capture,
-        ),
-      ];
-    }
-    if (status.authorizationRequired) {
-      if (status.registration == FaceRegistration.requested) {
-        return [
-          const AppCard(
-            child: Text(
-              'Waiting For Your Manager To Approve. Pull Down To Refresh.',
-            ),
-          ),
-        ];
-      }
-      return [
-        const AppCard(
-          child: Text(
-            'Manager Authorization Required. Send A Request And Your '
-            'Manager Will Approve It.',
-          ),
-        ),
-        const SizedBox(height: AppSpace.x12),
-        AppButton(
-          label: _busy ? 'Please Wait…' : 'Request Registration',
-          onPressed: _busy ? null : _request,
         ),
       ];
     }

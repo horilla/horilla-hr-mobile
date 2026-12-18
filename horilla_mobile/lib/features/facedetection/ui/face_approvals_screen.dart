@@ -54,6 +54,51 @@ class FaceApprovalsScreen extends ConsumerWidget {
   }
 }
 
+/// The face a request carries, small on the card and large on tap. It is
+/// fetched with the manager's own session; the server shows it to nobody else.
+class _SubmittedFace extends ConsumerWidget {
+  const _SubmittedFace({required this.id});
+
+  final int id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final photo = ref.watch(requestPhotoProvider(id));
+    return photo.when(
+      loading: () => const SizedBox(
+        width: 72,
+        height: 72,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      ),
+      error: (_, _) => const SizedBox(
+        width: 72,
+        height: 72,
+        child: Icon(Icons.broken_image_outlined, color: AppColors.ink4),
+      ),
+      data: (bytes) => Semantics(
+        button: true,
+        label: 'View Submitted Face',
+        child: GestureDetector(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) =>
+                Dialog(child: InteractiveViewer(child: Image.memory(bytes))),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.tile),
+            child: Image.memory(
+              bytes,
+              width: 72,
+              height: 72,
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _RequestCard extends ConsumerStatefulWidget {
   const _RequestCard({required this.request});
 
@@ -91,9 +136,31 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(widget.request.employee, style: AppText.cardTitle),
-          const SizedBox(height: AppSpace.x6),
-          Text('Asked To Register Their Face.', style: AppText.meta),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.request.hasPhoto) ...[
+                _SubmittedFace(id: widget.request.id),
+                const SizedBox(width: AppSpace.x12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.request.employee, style: AppText.cardTitle),
+                    const SizedBox(height: AppSpace.x6),
+                    Text(
+                      widget.request.hasPhoto
+                          ? 'Sent Their Face For Approval. Tap The Photo To '
+                                'Look Closer.'
+                          : 'Asked To Register Their Face.',
+                      style: AppText.meta,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: AppSpace.x12),
           Row(
             children: [
