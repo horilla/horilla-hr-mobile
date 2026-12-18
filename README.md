@@ -58,15 +58,21 @@ The live check asks for a slight head turn to rule out a photo held up to the ca
     <td align="center"><img src="docs/screenshots/leave-apply.png" width="190" alt="Apply for leave"><br><sub><b>Apply for leave</b></sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/screenshots/roster.png" width="190" alt="My roster"><br><sub><b>My roster</b></sub></td>
+    <td align="center"><img src="docs/screenshots/helpdesk.png" width="190" alt="Helpdesk"><br><sub><b>Helpdesk</b></sub></td>
+    <td align="center"><img src="docs/screenshots/ticket.png" width="190" alt="Ticket"><br><sub><b>Ticket</b></sub></td>
     <td align="center"><img src="docs/screenshots/approvals.png" width="190" alt="Approvals"><br><sub><b>Approvals</b></sub></td>
-    <td align="center"><img src="docs/screenshots/team.png" width="190" alt="My team"><br><sub><b>My team</b></sub></td>
-    <td align="center"><img src="docs/screenshots/announcements.png" width="190" alt="Announcements"><br><sub><b>Announcements</b></sub></td>
-    <td align="center"><img src="docs/screenshots/announcement.png" width="190" alt="Announcement detail"><br><sub><b>Announcement</b></sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/screenshots/face-registration.png" width="190" alt="Face registration"><br><sub><b>Face registration</b></sub></td>
+    <td align="center"><img src="docs/screenshots/face-approvals.png" width="190" alt="Face approvals"><br><sub><b>Face approvals</b></sub></td>
+    <td align="center"><img src="docs/screenshots/team.png" width="190" alt="My team"><br><sub><b>My team</b></sub></td>
+    <td align="center"><img src="docs/screenshots/announcements.png" width="190" alt="Announcements"><br><sub><b>Announcements</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/announcement.png" width="190" alt="Announcement"><br><sub><b>Announcement</b></sub></td>
     <td align="center"><img src="docs/screenshots/notifications.png" width="190" alt="Notifications"><br><sub><b>Notifications</b></sub></td>
-    <td align="center"><img src="docs/screenshots/me.png" width="190" alt="Profile"><br><sub><b>Me</b></sub></td>
-    <td></td>
+    <td align="center"><img src="docs/screenshots/me.png" width="190" alt="Me"><br><sub><b>Me</b></sub></td>
     <td></td>
   </tr>
 </table>
@@ -151,14 +157,22 @@ CI runs all three on every pull request.
 
 ### Screenshots are code
 
-The images above are real data from `hr.demo.horilla.com`, rendered by a script that signs in for real and reads (never writes) before capturing each screen:
+The images above are rendered from the code, on the preview build's sample data, by a script that needs no device, server or sign-in:
+
+```bash
+flutter test tool/readme_screenshots.dart   # writes ../docs/screenshots/*.png
+```
+
+Add a screen to the `_shots` list in that script, give the preview build sample data for it in `lib/main_preview.dart`, and run the script again. The banner at the top is composed from three of the images.
+
+Want the same pictures from a real server instead? `tool/demo_screenshots.dart` signs in for real and only reads (never writes) before capturing each screen:
 
 ```bash
 DEMO_HOST=https://hr.demo.horilla.com DEMO_USERNAME=... DEMO_PASSWORD=... \
-flutter test tool/demo_screenshots.dart   # writes docs/screenshots/*.png
+flutter test tool/demo_screenshots.dart
 ```
 
-No server handy, or want the made-up sample data instead? `tool/readme_screenshots.dart` renders the same set from the preview build's fixed data, no sign-in required.
+That script covers the screens a stock demo server has, so face detection, helpdesk and the roster come from the sample-data script.
 
 ## Contributing
 
