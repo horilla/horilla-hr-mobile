@@ -79,6 +79,39 @@ class _FaceRegistrationScreenState
     if (held != null && mounted) await _verifyWithManager(held!);
   }
 
+  /// A server from before scan-first verification wants the manager to sign
+  /// in first. That sign-in gives a one-time grant, and the capture sends it.
+  Future<void> _signInThenCapture() async {
+    final choice = await showModalBottomSheet<_ManagerChoice>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      builder: (_) => const _ManagerSignIn(
+        requestId: null,
+        allowPassword: true,
+        allowFace: false,
+      ),
+    );
+    final grant = choice?.grant;
+    if (grant == null || !mounted) return;
+    final frames = await context.push<FaceFrames>(
+      '/me/face-registration/capture',
+    );
+    if (frames == null || !mounted) return;
+    await _guard(() async {
+      await ref.read(facedetectionApiProvider).register(frames, grant: grant);
+      ref.read(toastProvider.notifier).show('Face Registered');
+      ref.invalidate(faceStatusProvider);
+    });
+  }
+
+  /// A server from before automatic submission wants a request sent first.
+  Future<void> _request() => _guard(() async {
+    await ref.read(facedetectionApiProvider).requestRegistration();
+    ref.read(toastProvider.notifier).show('Request Sent To Your Manager');
+    ref.invalidate(faceStatusProvider);
+  });
+
   /// After the scan: the manager (or an admin) verifies on this phone, by
   /// password or by their own face, whichever the company allows.
   Future<void> _verifyWithManager(int requestId) async {
@@ -282,6 +315,37 @@ class _FaceRegistrationScreenState
         ),
       ];
     }
+    if (status.authorizationRequired) {
+      // An older server, where authorization comes before the scan.
+      if (status.assisted) {
+        return [
+          const AppCard(
+            child: Text(
+              'Manager Authorization Required. A Manager Or An Admin Signs In '
+              'On This Phone, Then You Scan Your Face.',
+            ),
+          ),
+          const SizedBox(height: AppSpace.x12),
+          AppButton(
+            label: _busy ? 'Please Wait…' : 'Sign In A Manager',
+            onPressed: _busy ? null : _signInThenCapture,
+          ),
+        ];
+      }
+      return [
+        const AppCard(
+          child: Text(
+            'Manager Authorization Required. Send A Request And Your '
+            'Manager Will Approve It.',
+          ),
+        ),
+        const SizedBox(height: AppSpace.x12),
+        AppButton(
+          label: _busy ? 'Please Wait…' : 'Request Registration',
+          onPressed: _busy ? null : _request,
+        ),
+      ];
+    }
     return const [];
   }
 }
@@ -289,10 +353,13 @@ class _FaceRegistrationScreenState
 /// What the manager did: finished the registration with a password, or just
 /// gave their username to verify with their face next.
 class _ManagerChoice {
-  const _ManagerChoice(this.username, {this.registered = false});
+  const _ManagerChoice(this.username, {this.registered = false, this.grant});
 
   final String username;
   final bool registered;
+
+  /// The one-time grant an older server gives instead of finishing the registration.
+  final String? grant;
 }
 
 /// The manager (or an admin) verifies the scan on the employee's phone with
@@ -305,7 +372,7 @@ class _ManagerSignIn extends ConsumerStatefulWidget {
     required this.allowFace,
   });
 
-  final int requestId;
+  final int? requestId;
   final bool allowPassword;
   final bool allowFace;
 
@@ -342,7 +409,7 @@ class _ManagerSignInState extends ConsumerState<_ManagerSignIn> {
       _error = null;
     });
     try {
-      await ref
+      final result = await ref
           .read(facedetectionApiProvider)
           .authorize(
             username: username,
@@ -351,7 +418,13 @@ class _ManagerSignInState extends ConsumerState<_ManagerSignIn> {
           );
       _password.clear();
       if (mounted) {
-        Navigator.of(context).pop(_ManagerChoice(username, registered: true));
+        Navigator.of(context).pop(
+          _ManagerChoice(
+            username,
+            registered: result.registered,
+            grant: result.grant,
+          ),
+        );
       }
     } on FaceRefusal catch (refusal) {
       if (mounted) setState(() => _error = refusal.message);
