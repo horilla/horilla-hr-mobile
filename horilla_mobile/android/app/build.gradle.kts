@@ -1,4 +1,15 @@
+import java.io.FileInputStream
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// Release signing comes from android/key.properties, which is git-ignored
+// along with the keystore. Without it, release falls back to the debug key so
+// a fresh clone still builds.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
 
 plugins {
     id("com.android.application")
@@ -28,7 +39,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = 35
+        targetSdk = 36
         // From pubspec (version: 2.0.0+12) rather than hardcoded: these had
         // drifted to 1.0.3/9 while pubspec said 1.0.10+11, and a release
         // needs one source of truth. versionCode must only ever increase --
@@ -37,11 +48,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             // Without a signing config the release APK is unsigned and a phone refuses it ("package appears to be
-            // invalid"). The debug key signs builds that are sideloaded for testing; a store release needs its own.
-            signingConfig = signingConfigs.getByName("debug")
+            // invalid"). The debug key is the fallback for clones without key.properties; it is not for the store.
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isShrinkResources = true // This requires isMinifyEnabled = true
         }
         getByName("debug") {
@@ -71,11 +97,6 @@ kotlin {
 dependencies {
 //    implementation("com.regula.face:api:6.1.3163")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
-    implementation("com.google.mlkit:text-recognition:16.0.0")
-    implementation("com.google.mlkit:text-recognition-chinese:16.0.0")
-    implementation("com.google.mlkit:text-recognition-devanagari:16.0.0")
-    implementation("com.google.mlkit:text-recognition-japanese:16.0.0")
-    implementation("com.google.mlkit:text-recognition-korean:16.0.0")
     // Add your other dependencies here
 }
 

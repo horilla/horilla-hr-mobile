@@ -8,7 +8,7 @@ publish_to: 'none'
 # was a reliable record. 17 clears the highest version actually observed.
 # Confirm against the Play Console before the first store upload; a device
 # sample is a floor, not proof of the maximum.
-version: 2.0.0+17
+version: 2.0.3+27
 
 environment:
   sdk: ^3.9.0
@@ -41,7 +41,6 @@ dependencies:
   google_mlkit_face_detection: ^0.13.1 # on-device only -- detects a face is
                                         # present, never whose (no server-side
                                         # matching exists)
-  cached_network_image: ^3.4.1
   intl: ^0.20.2
   package_info_plus: ^8.3.1
   file_picker: ^11.0.3
@@ -49,7 +48,7 @@ dependencies:
 
 # path_provider_android 2.3.x pulls in `jni`, which adds a CMake/NDK native
 # build to every Android build. Nothing here needs JNI -- it arrives
-# transitively through cached_network_image's cache manager -- and the 2.2.x
+# transitively through flutter_secure_storage_windows -- and the 2.2.x
 # line is pure Java, so pinning it removes the native toolchain from the
 # build entirely. Revisit if a direct dependency ever genuinely needs JNI.
 dependency_overrides:

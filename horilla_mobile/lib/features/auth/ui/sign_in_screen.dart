@@ -161,122 +161,141 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             ),
           ),
           SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.x28 - 2,
-                AppSpace.x28,
-                AppSpace.x28 - 2,
-                AppSpace.scrollBottom,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: AppSpace.x20),
-                  const HorillaLockup(),
-                  const SizedBox(height: 44),
-                  Text(
-                    l10n.signInHeadline,
-                    style: AppText.appBarTitle.copyWith(
-                      fontSize: 34,
-                      letterSpacing: -1.2,
-                      height: 1.1,
-                    ),
+            // Centred vertically on tall screens, so the form does not sit in
+            // the top half with the bottom left empty. It still scrolls when
+            // the keyboard takes the space.
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.x28 - 2,
+                  AppSpace.x28,
+                  AppSpace.x28 - 2,
+                  AppSpace.scrollBottom,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight:
+                        (constraints.maxHeight -
+                                AppSpace.x28 -
+                                AppSpace.scrollBottom)
+                            .clamp(0, double.infinity),
                   ),
-                  const SizedBox(height: AppSpace.x12),
-                  Text(
-                    l10n.signInSubcopy,
-                    style: AppText.body.copyWith(
-                      fontSize: 14.5,
-                      color: AppColors.ink3,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.x28),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: AppSpace.x20),
+                      const HorillaLockup(),
+                      const SizedBox(height: 44),
+                      Text(
+                        l10n.signInHeadline,
+                        style: AppText.appBarTitle.copyWith(
+                          fontSize: 34,
+                          letterSpacing: -1.2,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.x12),
+                      Text(
+                        l10n.signInSubcopy,
+                        style: AppText.body.copyWith(
+                          fontSize: 14.5,
+                          color: AppColors.ink3,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.x28),
 
-                  if (_formError != null) ...[
-                    _ErrorBanner(message: _formError!),
-                    const SizedBox(height: AppSpace.x14),
-                  ],
+                      if (_formError != null) ...[
+                        _ErrorBanner(message: _formError!),
+                        const SizedBox(height: AppSpace.x14),
+                      ],
 
-                  if (_showServer) ...[
-                    AppInsetField(
-                      label: l10n.signInServerLabel,
-                      controller: _host,
-                      keyboardType: TextInputType.url,
-                      hintText: l10n.signInServerHint,
-                      errorText: _hostError,
-                    ),
-                    if (_isCleartext) ...[
-                      const SizedBox(height: AppSpace.x8),
-                      _CleartextWarning(message: l10n.signInCleartextWarning),
-                    ],
-                    const SizedBox(height: AppSpace.x12),
-                  ],
-                  AppInsetField(
-                    label: l10n.signInUsernameLabel,
-                    controller: _username,
-                    errorText: _usernameError,
-                    autofillHints: const [AutofillHints.username],
-                  ),
-                  const SizedBox(height: AppSpace.x12),
-                  AppInsetField(
-                    label: l10n.signInPasswordLabel,
-                    controller: _password,
-                    obscureText: true,
-                    errorText: _passwordError,
-                    autofillHints: const [AutofillHints.password],
-                  ),
-
-                  const SizedBox(height: AppSpace.x20),
-                  AppButton(
-                    label: _busy ? l10n.signInBusy : l10n.signInAction,
-                    onPressed: _busy ? null : _submit,
-                  ),
-
-                  const SizedBox(height: 40),
-                  Center(
-                    child: Semantics(
-                      button: true,
-                      label: 'Server ${hostLabel ?? 'not set'}, change server',
-                      excludeSemantics: true,
-                      child: Pressable(
-                        onTap: () =>
-                            setState(() => _editingServer = !_editingServer),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: kMinHitTarget,
+                      if (_showServer) ...[
+                        AppInsetField(
+                          label: l10n.signInServerLabel,
+                          controller: _host,
+                          keyboardType: TextInputType.url,
+                          hintText: l10n.signInServerHint,
+                          errorText: _hostError,
+                        ),
+                        if (_isCleartext) ...[
+                          const SizedBox(height: AppSpace.x8),
+                          _CleartextWarning(
+                            message: l10n.signInCleartextWarning,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: _isCleartext
-                                      ? AppColors.warning
-                                      : AppColors.success,
-                                  shape: BoxShape.circle,
-                                ),
+                        ],
+                        const SizedBox(height: AppSpace.x12),
+                      ],
+                      AppInsetField(
+                        label: l10n.signInUsernameLabel,
+                        controller: _username,
+                        errorText: _usernameError,
+                        autofillHints: const [AutofillHints.username],
+                      ),
+                      const SizedBox(height: AppSpace.x12),
+                      AppInsetField(
+                        label: l10n.signInPasswordLabel,
+                        controller: _password,
+                        obscureText: true,
+                        errorText: _passwordError,
+                        autofillHints: const [AutofillHints.password],
+                      ),
+
+                      const SizedBox(height: AppSpace.x20),
+                      AppButton(
+                        label: _busy ? l10n.signInBusy : l10n.signInAction,
+                        onPressed: _busy ? null : _submit,
+                      ),
+
+                      const SizedBox(height: 40),
+                      Center(
+                        child: Semantics(
+                          button: true,
+                          label:
+                              'Server ${hostLabel ?? 'not set'}, change server',
+                          excludeSemantics: true,
+                          child: Pressable(
+                            onTap: () => setState(
+                              () => _editingServer = !_editingServer,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minHeight: kMinHitTarget,
                               ),
-                              const SizedBox(width: AppSpace.x8),
-                              Flexible(
-                                child: Text(
-                                  '${hostLabel ?? l10n.signInFooter} · '
-                                  '${l10n.signInServerChange}',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.mono.copyWith(
-                                    fontSize: 11.5,
-                                    color: AppColors.ink3,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: _isCleartext
+                                          ? AppColors.warning
+                                          : AppColors.success,
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: AppSpace.x8),
+                                  Flexible(
+                                    child: Text(
+                                      '${hostLabel ?? l10n.signInFooter} · '
+                                      '${l10n.signInServerChange}',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.mono.copyWith(
+                                        fontSize: 11.5,
+                                        color: AppColors.ink3,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

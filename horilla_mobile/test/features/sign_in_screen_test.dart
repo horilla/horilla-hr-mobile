@@ -49,7 +49,7 @@ void main() {
     await revealServer(tester);
   });
 
-  testWidgets('shows the headline, all three fields and both actions', (
+  testWidgets('shows the headline, all three fields and the sign-in action', (
     tester,
   ) async {
     await tester.pumpWidget(wrap(const SignInScreen()));

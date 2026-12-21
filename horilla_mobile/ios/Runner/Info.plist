@@ -30,23 +30,29 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Horilla HR does not use your music library. Attachments are chosen from Files.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>This app requires camera access to capture photos and videos.</string>
+	<string>Horilla HR uses the camera to take your face reference photo and to check that a face is in view when you clock in or out.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock Horilla HR instead of leaving it open in the background.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Horilla HR connects to your company's Horilla server when it is hosted on your office network.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>This app requires location access to function properly even when running in the background.</string>
+	<string>Horilla HR checks your location only when you clock in or out, to confirm you are at a place your company allows. It does not track you in the background.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>This app uses your location to provide location-based features.</string>
+	<string>Horilla HR checks your location when you clock in or out, to confirm you are at a place your company allows.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>This app needs microphone access to capture photos and videos.</string>
+	<string>Horilla HR does not record sound. The camera is used for photos only.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app requires access to your photo library to select and upload images.</string>
+	<string>Horilla HR lets you attach a photo or document to a leave or expense request. Only the file you choose is sent.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
